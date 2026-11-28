@@ -57,8 +57,28 @@ the picture back. The page turns the cube for 60 frames, then holds two
 poses (t = 1200 and 2600 ms) and prints, for each, what three.js's own
 maths says the picture must be (each face the eye sees: its centre's pixel
 and colour, as `readme_cube.js` works it out), then turns it until its scene
-is lost, and has a "New scene" button. `spec_cube.ae` runs on sae's harness,
-after sae's `gfx/build.sh`:
+is lost. "New scene" disposes of the renderer and draws a new one in the
+same place (a new gfx scene, and a new helper if the last one went).
+
+The view follows the window, as the README's canvas does
+(`renderer.setSize(window.innerWidth, window.innerHeight)`): `ui.on_resize`
+gives the window's size, less sae's chrome and the row above the view, and
+the camera's aspect and the renderer's size follow it once the size has
+rested for 150 ms. A gfx scene's size is fixed when it is made, so
+`AeRenderer.setSize` makes a new one, and the page shows it with a new
+`gfx.view` in the same `vg.scene`; the old scene's view gives its pixels
+back to the page (sae's `gfx.free`). Each pose's expectation is printed at
+the view's size then (`cube expect 1200 at 776x460: ...`), which the spec
+reads.
+
+To watch it (the page served, then sae opened on it):
+
+```sh
+cd ~/scm/sae && target/pageserver ../three.js/sae-port/cube/page 8090 &
+~/scm/sae/target/build/bin/sae http://127.0.0.1:8090/ --uncontained-gfx
+```
+
+`spec_cube.ae` runs on sae's harness, after sae's `gfx/build.sh`:
 
 ```sh
 cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/cube/spec_cube.ae ~/scm/three.js/sae-port/cube/page
@@ -72,4 +92,8 @@ and a new scene is drawn by a new helper. `--uncontained-gfx`: no process
 sandbox can hold a GL driver yet (sae's `docs/gpu-pages.md`, "Containment").
 
 Verified 2026-11-27 on cachyos, Mesa 26.3.1 llvmpipe under Xvfb: it
-passes, every one of the 60 live frames drawn.
+passes, every one of the 60 live frames drawn. With the view following the
+window, 2026-11-28 on ae-x64 (Ubuntu 22.04, Mesa llvmpipe under Xvfb, an
+800x600 window: a 776x460 view): it passes. Watched on macOS 27 (Apple M6,
+OpenGL 4.1 on Metal), 2026-11-28: 60 frames in about 970 ms, each picture
+drawn in 1 to 2 ms and back in 4.

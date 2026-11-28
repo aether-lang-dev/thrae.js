@@ -3,7 +3,8 @@
 // GPU helper (sae-gfx: ae3d in a process of its own, over std.ipc) draws it
 // offscreen, and gfx.view shows the picture in the page. Held to what
 // three.js itself says the picture must be (each face the eye sees, its
-// centre's colour, which the page prints by three.js's maths), the frames
+// centre's colour, which the page prints by three.js's maths, at the size
+// the view had then: it follows the window), the frames
 // differing, and the helper killed mid-run: the page told, the browser
 // going on, and a new scene drawn by a new helper. Run with sae's harness,
 // from sae's checkout, after gfx/build.sh (Linux: a display, Xvfb is fine):
@@ -15,11 +16,29 @@ import std.os
 import saedriver as b
 import uidriver
 
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's size at `tag`'s n-th expectation.
+view_size_(tag: string, n: int) -> (int, int) {
+    line = b.console_after("cube expect ${tag} at ", n)
+    return size_(string.string_substring(line, 0, string.string_index_of(line, ": ")))
+}
+
 // Each "x y r g b" of the page's expectation (`tag`'s n-th) held at the
 // view's pixel to 3/255: the misses, as text ("" when none).
 faces_(tag: string, n: int) -> string {
-    want = b.console_after("cube expect ${tag}: ", n)
-    if want == "" { return "no expectation printed for ${tag}" }
+    // "WxH: x y r g b;...": the view's size then, and the faces.
+    line = b.console_after("cube expect ${tag} at ", n)
+    if line == "" { return "no expectation printed for ${tag}" }
+    colon = string.string_index_of(line, ": ")
+    vw, vh = size_(string.string_substring(line, 0, colon))
+    want = string.string_substring(line, colon + 2, string.length(line))
     bad = ""
     faces = string.string_split(want, ";")
     k = 0
@@ -32,8 +51,8 @@ faces_(tag: string, n: int) -> string {
         bl, _ = string.to_int(string.string_array_get(f, 4))
         // The view's pixel (x, y) where the canvas draws it (the scene is
         // fitted to the canvas, as any vg.scene is).
-        cx = b.vg_px_x((x as float) + 0.5, 320.0, 240.0)
-        cy = b.vg_px_y((y as float) + 0.5, 320.0, 240.0)
+        cx = b.vg_px_x((x as float) + 0.5, vw as float, vh as float)
+        cy = b.vg_px_y((y as float) + 0.5, vw as float, vh as float)
         if b.vg_pixel_near(cx, cy, r * 65536 + g * 256 + bl, 3) == 0 {
             p = b.vg_pixel(cx, cy)
             bad = "${bad} (${x}, ${y}) is ${(p >> 16) & 255} ${(p >> 8) & 255} ${p & 255}, three.js says ${r} ${g} ${bl};"
@@ -63,10 +82,14 @@ main() {
 
             spec.assert_true(b.wait_for_console_secs("cube pose 1200 shown", 30), "pose t=1200 shown")
             spec.assert_str_eq(faces_("1200", 1), "", "t=1200: each face three.js says the eye sees, its colour at its centre")
-            first = b.vg_grid(320, 240, 8)
+            w1, h1 = view_size_("1200", 1)
+            println("  the view: ${w1}x${h1}, following the window")
+            spec.assert_true(w1 != 320 || h1 != 240, "the view follows the window, not the 320x240 it starts at")
+            first = b.vg_grid(w1, h1, 8)
             spec.assert_true(b.wait_for_console_secs("cube pose 2600 shown", 30), "pose t=2600 shown")
             spec.assert_str_eq(faces_("2600", 1), "", "t=2600: likewise")
-            second = b.vg_grid(320, 240, 8)
+            w2, h2 = view_size_("2600", 1)
+            second = b.vg_grid(w2, h2, 8)
             spec.assert_true(string.length(first) > 1000 && first != second, "the two pictures differ")
 
             // The helper killed mid-run: the page told, the browser going on.
@@ -80,6 +103,7 @@ main() {
             b.click("New scene")
             spec.assert_true(b.wait_for_console_n("cube pose 1200 shown", 2), "a new scene, drawn by a new helper")
             spec.assert_str_eq(faces_("1200", 2), "", "the new helper's picture: as three.js says")
+            spec.assert_true(b.console_count("cube view ") >= 1, "the view was sized to the window")
         }
     }
     return spec.run_summary(fw)
