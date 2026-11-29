@@ -65,7 +65,8 @@ cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.j
 ```
 
 To watch it (the page served, then sae opened on it). "Pause" and "Resume"
-stop the horse where it is and carry on; "Reference pose" jumps to the pose
+(each greyed out while the other applies) stop the horse where it is and
+carry on; "Reference pose" jumps to the pose
 the spec holds to three.js's picture, and "Resume" carries on from it.
 
 ```sh

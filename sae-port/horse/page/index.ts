@@ -20,7 +20,7 @@
 //   from that pose.
 import * as THREE from "./three-sae.js";
 
-const { text, set_text, btn, hstack } = ui;
+const { text, set_text, set_enabled, btn, hstack } = ui;
 
 // What the window keeps for sae's chrome and the row above the view.
 const KEEP_W = 24, KEEP_H = 140;
@@ -34,13 +34,20 @@ let theta = 0;
 let prevTime = Date.now();
 let paused = false;
 
-let status = 0;
+let status = 0, pauseBtn = 0, resumeBtn = 0;
 hstack(() => {
-  btn("Pause", () => pause());
-  btn("Resume", () => resume());
+  pauseBtn = btn("Pause", () => pause());
+  resumeBtn = btn("Resume", () => resume());
   btn("Reference pose", () => referencePose());
   status = text("horse: loading");
 });
+
+// Pause while it runs, Resume while it is stopped: the other one greyed out.
+function showRunning(running: boolean) {
+  set_enabled(pauseBtn, running);
+  set_enabled(resumeBtn, !running);
+}
+showRunning(true);
 
 init();
 
@@ -174,6 +181,7 @@ function pause() {
   if (paused) return;
   paused = true;
   renderer.setAnimationLoop(null);
+  showRunning(false);
   set_text(status, `horse: paused at ${Math.round(theta) % 360} degrees`);
   print("horse paused");
 
@@ -187,6 +195,7 @@ function resume() {
   paused = false;
   prevTime = Date.now();
   renderer.setAnimationLoop(animate);
+  showRunning(true);
   set_text(status, "horse: running");
   print("horse resumed");
 
@@ -197,6 +206,7 @@ function referencePose() {
   if (!mixer) { print("horse: no model yet to pose"); return; }
   paused = true;
   renderer.setAnimationLoop(null);
+  showRunning(false);
   theta = THETA;
   camera.position.x = radius * Math.sin(THREE.MathUtils.degToRad(THETA));
   camera.position.z = radius * Math.cos(THREE.MathUtils.degToRad(THETA));
