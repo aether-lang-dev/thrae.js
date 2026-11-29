@@ -45,7 +45,7 @@ an 800x600 window: a 776x460 view):
 - each frame sends the horse unshared, 984 triangles (2,952 vertices), in
   one draw, drawn by the helper in 2 to 3 ms;
 - the picture moves as the horse gallops and the eye goes round;
-- "Hold pose" stops at 37 degrees round and 0.37 s into the clip, and every
+- "Reference pose" stops at 37 degrees round and 0.37 s into the clip, and every
   pixel of that pose is held to three.js's own `WebGLRenderer`'s picture of
   it (`reference/three-776x460.png`, from `reference/ref.html` in a headless
   Chromium on cachyos) by `reference/check.py`:
@@ -64,7 +64,9 @@ ESBUILD=/path/to/esbuild sae-port/horse/build.sh
 cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/horse/spec_horse.ae ~/scm/three.js/sae-port/horse/page
 ```
 
-To watch it (the page served, then sae opened on it):
+To watch it (the page served, then sae opened on it). "Pause" and "Resume"
+stop the horse where it is and carry on; "Reference pose" jumps to the pose
+the spec holds to three.js's picture, and "Resume" carries on from it.
 
 ```sh
 cd ~/scm/sae && target/pageserver ../three.js/sae-port/horse/page 8090 &

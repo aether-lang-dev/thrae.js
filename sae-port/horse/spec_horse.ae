@@ -97,7 +97,21 @@ main() {
             second = b.vg_grid(vw, vh, 8)
             spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the horse gallops and the eye goes round")
 
-            b.click("Hold pose")
+            // Paused: the picture stays as it is; resumed: it moves again.
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("horse paused", 10), "paused")
+            sleep(300)
+            p1 = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 8)
+            spec.assert_true(string.length(p1) > 1000 && p1 == p2, "paused, the picture stays where it stopped")
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("horse resumed", 10), "resumed")
+            sleep(1000)
+            p3 = b.vg_grid(vw, vh, 8)
+            spec.assert_true(p3 != p2, "resumed, it moves again")
+
+            b.click("Reference pose")
             spec.assert_true(b.wait_for_console_secs("horse pose theta 37 clip 0.37 at ", 30), "the pose held and drawn")
             line = b.console_after("horse pose theta 37 clip 0.37 at ", 1)
             pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
