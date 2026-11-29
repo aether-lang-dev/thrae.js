@@ -24,10 +24,10 @@ What it took, beyond the cube:
   standard material, three.js's physical model with its DFG table.
 - **sae**: `gfx.submit` checks version 2; `res.bytes()` gives the page the
   model's bytes, from its own origin (which a page reaches without a seek);
-  the page server serves a page's assets.
-- **The page** gives `GLTFLoader` a `TextDecoder` and an `AbortController`,
-  which sae has not yet: the decoder reads the `.glb`'s JSON, and the
-  controller is only made, never used.
+  the page server serves a page's assets; and every page has the web's
+  `TextDecoder` (`GLTFLoader` reads the `.glb`'s JSON with it) and
+  `AbortController` (three.js's `FileLoader` makes one to cancel its
+  fetches; here it makes none).
 
 `three-sae.js` is what the page imports: three.js's core
 (`src/Three.Core.js`, everything but the renderers), the `AeRenderer` and

@@ -12,10 +12,6 @@
 // - The model's bytes come by sae's http.get from the page's own origin
 //   (res.bytes(); a page's own origin needs no seek) and go to
 //   GLTFLoader.parse, which is what GLTFLoader.load does after its fetch.
-// - sae has no TextDecoder or AbortController yet (GLTFLoader reads a
-//   .glb's JSON with the one; three.js's FileLoader makes the other, to
-//   cancel its fetches, which here it never makes): the page gives it a
-//   UTF-8 decoder and a controller that only says whether it was aborted.
 // - No Stats panel; the view follows the window as the cube page's does.
 // - "Hold pose": the animation stops at a fixed camera and clip time, and
 //   the page prints the pose and the view's size, for spec_horse.ae and
@@ -23,31 +19,6 @@
 import * as THREE from "./three-sae.js";
 
 const { text, set_text, btn, hstack } = ui;
-
-if (typeof (globalThis as any).TextDecoder === "undefined") {
-  (globalThis as any).TextDecoder = class {
-    decode(input?: ArrayBufferView | ArrayBuffer): string {
-      if (input === undefined) return "";
-      const b = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-      let s = "";
-      for (let i = 0; i < b.length;) {
-        const c = b[i++];
-        let cp = c;
-        if (c >= 0xf0) { cp = ((c & 7) << 18) | ((b[i++] & 63) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63); }
-        else if (c >= 0xe0) { cp = ((c & 15) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63); }
-        else if (c >= 0xc0) { cp = ((c & 31) << 6) | (b[i++] & 63); }
-        s += String.fromCodePoint(cp);
-      }
-      return s;
-    }
-  };
-}
-if (typeof (globalThis as any).AbortController === "undefined") {
-  (globalThis as any).AbortController = class {
-    signal = { aborted: false, addEventListener() {}, removeEventListener() {} };
-    abort() { this.signal.aborted = true; }
-  };
-}
 
 // What the window keeps for sae's chrome and the row above the view.
 const KEEP_W = 24, KEEP_H = 140;

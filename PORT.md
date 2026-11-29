@@ -64,5 +64,4 @@ Why this shape:
 Still to come: textures (a colour slot in ae3d's vertex first; the uv now
 carries vertex colours), point and spot lights, shadows, skinning
 (`SkinnedMesh`: which side blends the bones is a decision, and ae3d's
-motion code is Nic's), and a `TextDecoder` and `AbortController` in sae
-itself rather than in the page.
+motion code is Nic's).
