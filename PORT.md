@@ -78,16 +78,23 @@ Why this shape:
    48-word header and 44-word lights). Its reference pose matches
    `WebGLRenderer`'s picture to a median of 0/255 (99.88% within 6/255).
 
-Still to come, in the batch Paul approved (2026-11-29):
-`webgl_lights_hemisphere`: ae3d has its lights, fog and shadows now; it
-still needs the standard material's indirect specular from ambient and
-hemisphere light (three.js's getIndirectLightRadiance, for the flamingo),
-and its GLSL sky ported by hand into an ae3d quote shader (AeRenderer
-already writes the sky's uniforms as material 5 when the page marks the
-`ShaderMaterial` with `userData.aeShader = 'sky'`; ae3d does not draw it
-yet). Then point lights and skinning (`SkinnedMesh`: which side blends the
-bones is a decision, and ae3d's motion code is Nic's). sae's 5 s limit for
-one entry into a page's JS is less than `PLYLoader` takes over Lucy's
+6. The hemisphere light example (2026-11-29, `sae-port/hemisphere/`):
+   `webgl_lights_hemisphere`, the flamingo (`GLTFLoader`, morph targets,
+   `MeshStandardMaterial`) over a Lambert ground under a `HemisphereLight`
+   and a `DirectionalLight` with a PCF shadow, in a `Fog`, inside the
+   example's sky dome. The sky's `ShaderMaterial` is drawn by ae3d's copy
+   of its GLSL, ported by hand (material 5, aether-lang-dev/ae3d#1111), for a `ShaderMaterial` the
+   page marks `userData.aeShader = 'sky'`; ae3d's standard material gained
+   three.js's indirect specular (ambient and hemisphere radiance);
+   `AeRenderer` makes a shadow camera's projection when it first makes its
+   shadow, as `WebGLShadowMap` does. Its reference pose matches
+   `WebGLRenderer`'s picture to a median of 0/255 (99.96% within 6/255;
+   the flamingo and its shadow 98.15%).
+
+Still to come: point lights and skinning (`SkinnedMesh`: which side blends
+the bones is a decision, and ae3d's motion code is Nic's); a general answer
+for `ShaderMaterial` (the sky's mark is one shader's copy). sae's 5 s limit
+for one entry into a page's JS is less than `PLYLoader` takes over Lucy's
 100,000 triangles on an interpreter; the spotlight's spec raises it.
 A mesh's vertex colours still ride in ae3d's
 vertex's uv, so a mesh with both colours and a map draws the map alone.

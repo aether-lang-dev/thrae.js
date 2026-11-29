@@ -55,6 +55,19 @@ function showRunning(running: boolean) {
 }
 showRunning(true);
 
+// `said` printed once the GPU helper has shown the frame just rendered (its
+// pictures come a tick or more after each batch).
+function whenShown(said: string) {
+  const r = renderer, want = r.info.frame;
+  const look = () => {
+    const s = gfx.stats(r.handle);
+    if (s.error !== "") { print(`spotlight not drawn: ${s.error}`); return; }
+    if (s.picture_frame >= want) print(said);
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
 init();
 
 function init() {
@@ -213,7 +226,8 @@ function init() {
     toggle("helpers", (on: number) => {
       spotLight.lightHelper.visible = on === 1;
       spotLight.shadowCameraHelper.visible = on === 1;
-      if (paused) render();
+      render();
+      whenShown(`spotlight helpers ${on === 1 ? "on" : "off"}`);
     });
 
   });
@@ -291,7 +305,8 @@ function pause() {
   renderer.setAnimationLoop(null);
   showRunning(false);
   set_text(status, "spotlight: paused");
-  print("spotlight paused");
+  render();
+  whenShown("spotlight paused");
 
 }
 

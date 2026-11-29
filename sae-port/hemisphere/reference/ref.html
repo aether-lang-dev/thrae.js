@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_lights_hemisphere)
+  with the flamingo's flap at CLIP seconds, at ?w=&h= pixels, without
+  antialiasing (ae3d's canvas has none yet). It is drawn twice, with the
+  flamingo and without it, so check.py can find the flamingo's pixels (and
+  its shadow's); both canvases' PNGs go into the page as text, for
+  make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<script type="x-shader/x-vertex" id="vertexShader">
+
+		varying vec3 vWorldPosition;
+
+		void main() {
+
+			vec4 worldPosition = modelMatrix * vec4( position, 1.0 );
+			vWorldPosition = worldPosition.xyz;
+
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}
+
+	</script>
+
+	<script type="x-shader/x-fragment" id="fragmentShader">
+
+		uniform vec3 topColor;
+		uniform vec3 bottomColor;
+		uniform float offset;
+		uniform float exponent;
+
+		varying vec3 vWorldPosition;
+
+		void main() {
+
+			float h = normalize( vWorldPosition + offset ).y;
+			gl_FragColor = vec4( mix( bottomColor, topColor, max( pow( max( h , 0.0), exponent ), 0.0 ) ), 1.0 );
+
+		}
+
+	</script>
+	<script type="module">
+		import * as THREE from 'three';
+		import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 410 );
+		const CLIP = 0.3;
+
+		const camera = new THREE.PerspectiveCamera( 30, W / H, 1, 5000 );
+		camera.position.set( 0, 0, 250 );
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color().setHSL( 0.6, 0, 1 );
+		scene.fog = new THREE.Fog( scene.background, 1, 5000 );
+
+		const hemiLight = new THREE.HemisphereLight( 0xffffff, 0xffffff, 2 );
+		hemiLight.color.setHSL( 0.6, 1, 0.6 );
+		hemiLight.groundColor.setHSL( 0.095, 1, 0.75 );
+		hemiLight.position.set( 0, 50, 0 );
+		scene.add( hemiLight );
+		scene.add( new THREE.HemisphereLightHelper( hemiLight, 10 ) );
+
+		const dirLight = new THREE.DirectionalLight( 0xffffff, 3 );
+		dirLight.color.setHSL( 0.1, 1, 0.95 );
+		dirLight.position.set( - 1, 1.75, 1 );
+		dirLight.position.multiplyScalar( 30 );
+		scene.add( dirLight );
+		dirLight.castShadow = true;
+		dirLight.shadow.mapSize.width = 2048;
+		dirLight.shadow.mapSize.height = 2048;
+		const d = 50;
+		dirLight.shadow.camera.left = - d;
+		dirLight.shadow.camera.right = d;
+		dirLight.shadow.camera.top = d;
+		dirLight.shadow.camera.bottom = - d;
+		dirLight.shadow.camera.far = 3500;
+		dirLight.shadow.bias = - 0.0001;
+		scene.add( new THREE.DirectionalLightHelper( dirLight, 10 ) );
+
+		const groundMat = new THREE.MeshLambertMaterial( { color: 0xffffff } );
+		groundMat.color.setHSL( 0.095, 1, 0.75 );
+		const ground = new THREE.Mesh( new THREE.PlaneGeometry( 10000, 10000 ), groundMat );
+		ground.position.y = - 33;
+		ground.rotation.x = - Math.PI / 2;
+		ground.receiveShadow = true;
+		scene.add( ground );
+
+		const uniforms = {
+			'topColor': { value: new THREE.Color( 0x0077ff ) },
+			'bottomColor': { value: new THREE.Color( 0xffffff ) },
+			'offset': { value: 33 },
+			'exponent': { value: 0.6 }
+		};
+		uniforms[ 'topColor' ].value.copy( hemiLight.color );
+		scene.fog.color.copy( uniforms[ 'bottomColor' ].value );
+		const sky = new THREE.Mesh( new THREE.SphereGeometry( 4000, 32, 15 ), new THREE.ShaderMaterial( {
+			uniforms: uniforms,
+			vertexShader: document.getElementById( 'vertexShader' ).textContent,
+			fragmentShader: document.getElementById( 'fragmentShader' ).textContent,
+			side: THREE.BackSide
+		} ) );
+		scene.add( sky );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		renderer.shadowMap.enabled = true;
+		document.body.appendChild( renderer.domElement );
+
+		const shot = ( id ) => {
+
+			renderer.render( scene, camera );
+			const pre = document.createElement( 'pre' );
+			pre.id = id;
+			pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+			document.body.appendChild( pre );
+
+		};
+
+		new GLTFLoader().load( '../../../examples/models/gltf/Flamingo.glb', function ( gltf ) {
+
+			const mesh = gltf.scene.children[ 0 ];
+			const s = 0.35;
+			mesh.scale.set( s, s, s );
+			mesh.position.y = 15;
+			mesh.rotation.y = - 1;
+			mesh.castShadow = true;
+			mesh.receiveShadow = true;
+			const mixer = new THREE.AnimationMixer( mesh );
+			mixer.clipAction( gltf.animations[ 0 ] ).setDuration( 1 ).play();
+			mixer.setTime( CLIP );
+
+			shot( 'empty' );
+			scene.add( mesh );
+			shot( 'pose' );
+
+		} );
+	</script>
+</body>
+</html>

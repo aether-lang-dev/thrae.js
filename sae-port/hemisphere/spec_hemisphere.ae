@@ -1,0 +1,144 @@
+// three.js's hemisphere light example as a sae page (page/index.ts), drawn:
+// the flamingo (GLTFLoader's, from Flamingo.glb, its morph targets blended
+// by AeRenderer as its AnimationMixer flaps it, flat-shaded with its vertex
+// colours by ae3d's copy of three.js's MeshStandardMaterial) over a Lambert
+// ground, under a HemisphereLight and a DirectionalLight casting a PCF
+// shadow, in a linear Fog, inside the example's sky dome (ae3d's hand-made
+// copy of its ShaderMaterial), with the two lights' helpers, through sae's
+// GPU helper. Held to: the model fetched from the page's origin, the
+// batches, the picture moving as the flamingo flaps, Pause and Resume (each
+// greyed out while the other applies), each light switched off and on
+// again, and a reference pose whose every pixel is held to three.js's own
+// WebGLRenderer's picture of it (reference/three-WxH.png, by
+// reference/make_ref.sh; reference/check.py), the flamingo's and its
+// shadow's pixels on their own too. The pixels go to SAE_HEMISPHERE_GRID
+// (default out/hemisphere_pose_grid.txt here); SAE_HEMISPHERE_DIR is this
+// directory (default "."). Run with sae's harness, from sae's checkout,
+// after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/hemisphere/spec_hemisphere.ae ~/scm/three.js/sae-port/hemisphere/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// "RRGGBB" (either case) as a number.
+hex_(s: string) -> int {
+    v = 0
+    i = 0
+    while i < string.length(s) {
+        c = string.char_at(s, i)
+        d = 0
+        if c >= 48 && c <= 57 { d = c - 48 }
+        if c >= 65 && c <= 70 { d = c - 55 }
+        if c >= 97 && c <= 102 { d = c - 87 }
+        v = v * 16 + d
+        i = i + 1
+    }
+    return v
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's hemisphere light example on sae, drawn by the GPU helper") {
+        spec.it("loads the flamingo, flaps it under the sky, switches its lights, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("hemisphere flamingo: 77428 bytes, 337 vertices, 14 morph targets, MeshStandardMaterial, vertex colours, flat", 60),
+                "Flamingo.glb fetched from the page's origin and read by GLTFLoader: 337 vertices, 14 morph targets, flat with vertex colours")
+            spec.assert_true(b.wait_for_console_secs("hemisphere frame 480: ", 300), "running")
+            frame = b.console_after("hemisphere frame 480: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 6, lights 2,") == 1, "the sky, the ground, the flamingo and the helpers' lines (6 draws), two lights")
+
+            vw = 776
+            vh = 410
+            if b.console_count("hemisphere view ") > 0 {
+                vw, vh = size_(b.console_after("hemisphere view ", b.console_count("hemisphere view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(2500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the flamingo flaps")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("hemisphere paused", 10), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(300)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            b.click("toggle hemisphere light")
+            spec.assert_true(b.wait_for_console_secs("hemisphere light off", 10), "the hemisphere light off")
+            sleep(300)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "without the hemisphere light (and its helper) the picture changes")
+            b.click("toggle hemisphere light")
+            spec.assert_true(b.wait_for_console_secs("hemisphere light on", 10), "the hemisphere light on")
+            sleep(300)
+            spec.assert_true(b.vg_grid(vw, vh, 4) == p2, "the hemisphere light on again: the picture as it was")
+            b.click("toggle directional light")
+            spec.assert_true(b.wait_for_console_secs("directional light off", 10), "the directional light off")
+            sleep(300)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "without the directional light (and its shadow and helper) the picture changes")
+            b.click("toggle directional light")
+            spec.assert_true(b.wait_for_console_secs("directional light on", 10), "the directional light on")
+            sleep(300)
+            spec.assert_true(b.vg_grid(vw, vh, 4) == p2, "the directional light on again: the picture as it was")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("hemisphere resumed", 10), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(2500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "resumed, the flamingo flaps again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("hemisphere pose clip 0.3 at ", 30), "the pose held and drawn")
+            line = b.console_after("hemisphere pose clip 0.3 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 6 draws, 2 lights") == 1, "six draws, two lights")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+            grid = b.vg_grid(pw, ph, 1)
+            rows = string.string_split(grid, "\n")
+            n = string.string_array_size(rows)
+            string.string_array_free(rows)
+            spec.assert_true(n >= pw * ph, "every pixel read (${n} lines for ${pw * ph})")
+            out = os.getenv("SAE_HEMISPHERE_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/hemisphere_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+            dir = os.getenv("SAE_HEMISPHERE_DIR")
+            if dir == null || dir == "" { dir = "." }
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            empty = "${dir}/reference/three-${pw}x${ph}-empty.png"
+            if fs.exists(ref) == 1 && fs.exists(empty) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${empty} out/hemisphere_diff.png")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it, the flamingo's pixels too (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

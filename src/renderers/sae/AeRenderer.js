@@ -37,9 +37,12 @@
 // drawn together yet (ae3d's vertex carries the one in the other's place).
 //
 // A ShaderMaterial is drawn only where ae3d has a copy of its shaders,
-// written by hand: the one sky gradient of webgl_lights_hemisphere
-// (`material.userData.aeShader === 'sky'`, set by the page beside its
-// GLSL). Anything else (other objects, materials, maps, lights; skinning,
+// written by hand: the one sky gradient of webgl_lights_hemisphere, drawn
+// for a ShaderMaterial whose `userData.aeShader` is 'sky' (the page marks
+// it, beside its GLSL) and which has that sky's uniforms (topColor,
+// bottomColor, offset, exponent); its GLSL is not read. A general answer
+// for ShaderMaterial (its GLSL taken apart, or a quote shader the page
+// names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
 // instancing, groups, drawRange) is skipped or left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
@@ -108,6 +111,7 @@ class AeRenderer {
 		this._clearAlpha = 1;
 		this._sent = new Map(); // mesh id -> the versions sent
 		this._derived = new Map(); // object -> its own mesh id
+		this._shadowsMade = new WeakSet(); // the light shadows whose maps have been made
 		this._derivedIds = 0;
 		this._freed = [];
 		this._textures = new Map(); // texture id -> the version sent
@@ -214,6 +218,17 @@ class AeRenderer {
 						slots ++;
 						entry.shadow = casts;
 						entry.map = map;
+						// A shadow's camera's projection made when its map is
+						// first made, as WebGLShadowMap makes it (its left,
+						// right, top, bottom, near and far, set after the
+						// light was made, take effect then).
+						if ( casts && ! this._shadowsMade.has( object.shadow ) ) {
+
+							this._shadowsMade.add( object.shadow );
+							object.shadow.camera.updateProjectionMatrix();
+
+						}
+
 						object.shadow.updateMatrices( object );
 
 					}
@@ -239,7 +254,11 @@ class AeRenderer {
 			const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
 			const lambert = one && material.isMeshLambertMaterial === true;
 			const basic = one && ( material.isMeshBasicMaterial === true || ( lines && material.isLineBasicMaterial === true ) );
-			const sky = one && material.isShaderMaterial === true && material.userData.aeShader === 'sky';
+			// The sky: a ShaderMaterial the page marks as webgl_lights_hemisphere's
+			// (userData.aeShader 'sky'), with that sky's four uniforms.
+			const un = one && material.isShaderMaterial === true ? material.uniforms : null;
+			const sky = un !== null && material.userData.aeShader === 'sky' && un.topColor !== undefined &&
+				un.bottomColor !== undefined && un.offset !== undefined && un.exponent !== undefined;
 			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! basic && ! sky ) || ( lines && ! basic ) || object.isInstancedMesh || object.isSkinnedMesh || object.isPoints ) {
 
 				this._warn( object.type + ' with ' + ( Array.isArray( material ) ? 'several materials' : material.type ) );
