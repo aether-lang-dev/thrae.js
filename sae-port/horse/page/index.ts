@@ -1,4 +1,3 @@
-"seeks outgoing-http";
 // three.js's examples/webgl_morphtargets_horse.html as a sae page: the
 // horse (Horse.glb: vertex colours, fifteen morph targets, one animation)
 // loaded by three.js's own GLTFLoader, played by its AnimationMixer, lit by
@@ -10,8 +9,8 @@
 // sae-port/horse/build.sh's bundle. MIT.
 //
 // Differences from the example:
-// - The model's bytes come by sae's http.get (res.bytes(): the page seeks
-//   outgoing-http, its own origin's) and go to
+// - The model's bytes come by sae's http.get from the page's own origin
+//   (res.bytes(); a page's own origin needs no seek) and go to
 //   GLTFLoader.parse, which is what GLTFLoader.load does after its fetch.
 // - sae has no TextDecoder or AbortController yet (GLTFLoader reads a
 //   .glb's JSON with the one; three.js's FileLoader makes the other, to

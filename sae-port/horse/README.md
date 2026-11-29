@@ -23,7 +23,8 @@ What it took, beyond the cube:
 - **ae3d** (aether-lang-dev/ae3d#1109): the lights, vertex colours and the
   standard material, three.js's physical model with its DFG table.
 - **sae**: `gfx.submit` checks version 2; `res.bytes()` gives the page the
-  model's bytes; the page server serves a page's assets.
+  model's bytes, from its own origin (which a page reaches without a seek);
+  the page server serves a page's assets.
 - **The page** gives `GLTFLoader` a `TextDecoder` and an `AbortController`,
   which sae has not yet: the decoder reads the `.glb`'s JSON, and the
   controller is only made, never used.
