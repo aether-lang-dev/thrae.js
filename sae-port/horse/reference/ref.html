@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Hold pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_morphtargets_horse),
+  the camera THETA degrees round, the clip at CLIP seconds, at ?w=&h= pixels.
+  When it is drawn the canvas's PNG goes into the page as text, for
+  make_ref.sh to read with the browser's --dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+		const THETA = 37, CLIP = 0.37, radius = 600;
+
+		const camera = new THREE.PerspectiveCamera( 50, W / H, 1, 10000 );
+		camera.position.y = 300;
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0xf0f0f0 );
+		const light1 = new THREE.DirectionalLight( 0xefefff, 5 );
+		light1.position.set( 1, 1, 1 ).normalize();
+		scene.add( light1 );
+		const light2 = new THREE.DirectionalLight( 0xffefef, 5 );
+		light2.position.set( - 1, - 1, - 1 ).normalize();
+		scene.add( light2 );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		new GLTFLoader().load( '../../../examples/models/gltf/Horse.glb', function ( gltf ) {
+
+			const mesh = gltf.scene.children[ 0 ];
+			mesh.scale.set( 1.5, 1.5, 1.5 );
+			scene.add( mesh );
+			const mixer = new THREE.AnimationMixer( mesh );
+			mixer.clipAction( gltf.animations[ 0 ] ).setDuration( 1 ).play();
+
+			camera.position.x = radius * Math.sin( THREE.MathUtils.degToRad( THETA ) );
+			camera.position.z = radius * Math.cos( THREE.MathUtils.degToRad( THETA ) );
+			camera.lookAt( 0, 150, 0 );
+			mixer.setTime( CLIP );
+			renderer.render( scene, camera );
+
+			const pre = document.createElement( 'pre' );
+			pre.id = 'png';
+			pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+			document.body.appendChild( pre );
+
+		} );
+	</script>
+</body>
+</html>

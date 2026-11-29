@@ -53,3 +53,16 @@ Why this shape:
    JS.
 2. Get the README's spinning cube (`BoxGeometry` + `MeshNormalMaterial`)
    running through a first `AeRenderer` on ae3d, one batch a frame.
+3. Lit materials and glTF, shown with an example upstream maintains
+   (2026-11-29, `sae-port/horse/`): `webgl_morphtargets_horse`, loaded by
+   three.js's own `GLTFLoader`, `MeshStandardMaterial` without maps under
+   ambient and directional lights (ae3d's copy of three.js's physical
+   model, aether-lang-dev/ae3d#1109), morph targets and flat shading done
+   by `AeRenderer` on the CPU. Its held pose matches `WebGLRenderer`'s
+   picture of it to a median of 0/255.
+
+Still to come: textures (a colour slot in ae3d's vertex first; the uv now
+carries vertex colours), point and spot lights, shadows, skinning
+(`SkinnedMesh`: which side blends the bones is a decision, and ae3d's
+motion code is Nic's), and a `TextDecoder` and `AbortController` in sae
+itself rather than in the page.

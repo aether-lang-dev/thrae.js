@@ -1,0 +1,134 @@
+// three.js's morph-target horse as a sae page (page/index.ts), drawn: the
+// model loaded by three.js's own GLTFLoader from the page's origin
+// (res.bytes()), its fifteen morph targets blended by AeRenderer as its
+// AnimationMixer plays the clip, flat-shaded with its vertex colours by
+// ae3d's copy of three.js's MeshStandardMaterial under the example's two
+// DirectionalLights, through sae's GPU helper. Held to: the model as
+// GLTFLoader reads it, the batches (one mesh sent again each frame, as its
+// influences change), the picture moving as the horse gallops and the eye
+// goes round, and a held pose: the background where the horse is not, the
+// horse where it is, and the pose's every pixel held to three.js's own
+// WebGLRenderer's picture of it (reference/three-776x460.png, by
+// reference/make_ref.sh; reference/check.py): the silhouette, and each
+// flat triangle's colour. The pixels go to SAE_HORSE_GRID (default
+// out/horse_pose_grid.txt here: "W H", then the driver's pixelgrid at step
+// 1); SAE_HORSE_DIR is this directory (default ".": the harness runs a
+// spec where it is). Run with sae's harness, from sae's
+// checkout, after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/horse/spec_horse.ae ~/scm/three.js/sae-port/horse/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// "RRGGBB" (either case) as a number.
+hex_(s: string) -> int {
+    v = 0
+    i = 0
+    while i < string.length(s) {
+        c = string.char_at(s, i)
+        d = 0
+        if c >= 48 && c <= 57 { d = c - 48 }
+        if c >= 65 && c <= 70 { d = c - 55 }
+        if c >= 97 && c <= 102 { d = c - 87 }
+        v = v * 16 + d
+        i = i + 1
+    }
+    return v
+}
+
+// How many of the grid's pixels are the background, #f0f0f0 to 2/255.
+background_(grid: string) -> (int, int) {
+    lines = string.string_split(grid, "\n")
+    n = string.string_array_size(lines)
+    bg = 0
+    all = 0
+    k = 0
+    while k < n {
+        l = string.string_array_get(lines, k)
+        if string.length(l) >= 8 {
+            all = all + 1
+            v = hex_(string.string_substring(l, 2, 8))
+            r = (v >> 16) & 255
+            g = (v >> 8) & 255
+            bl = v & 255
+            if r >= 238 && r <= 242 && g >= 238 && g <= 242 && bl >= 238 && bl <= 242 { bg = bg + 1 }
+        }
+        k = k + 1
+    }
+    string.string_array_free(lines)
+    return bg, all
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's morph-target horse on sae, drawn by the GPU helper") {
+        spec.it("loads with GLTFLoader, gallops, and holds a pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("horse loaded: 181808 bytes, 796 vertices, 15 morph targets, MeshStandardMaterial, vertex colours, flat", 30),
+                "GLTFLoader read Horse.glb: 796 vertices, 15 morph targets, a flat-shaded standard material with vertex colours")
+            spec.assert_true(b.wait_for_console_secs("horse frame 120: meshes 1, vertices 2952, triangles 984, draws 1", 60),
+                "the mesh unshared for flat shading (984 triangles, 2,952 vertices), one draw")
+            spec.assert_true(b.wait_for_console_secs("horse frame 240: meshes 1, vertices 2952, triangles 984, draws 1", 60), "still running")
+            frame = b.console_after("horse frame 240: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+
+            // Galloping: two pictures a second apart differ.
+            vw = 776
+            vh = 460
+            if b.console_count("horse view ") > 0 {
+                vw, vh = size_(b.console_after("horse view ", b.console_count("horse view ")))
+            }
+            first = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            second = b.vg_grid(vw, vh, 8)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the horse gallops and the eye goes round")
+
+            b.click("Hold pose")
+            spec.assert_true(b.wait_for_console_secs("horse pose theta 37 clip 0.37 at ", 30), "the pose held and drawn")
+            line = b.console_after("horse pose theta 37 clip 0.37 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 1 draw, 2 lights, 984 triangles") == 1, "one draw, two lights")
+            grid = b.vg_grid(pw, ph, 1)
+            bg, all = background_(grid)
+            println("  ${all} pixels, ${bg} the background, ${all - bg} the horse")
+            spec.assert_true(all == pw * ph, "every pixel read (${all} of ${pw * ph})")
+            spec.assert_true(bg > all / 2 && all - bg > all / 50, "the background where the horse is not, and the horse where it is")
+            out = os.getenv("SAE_HORSE_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/horse_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+
+            // Held to three.js's own WebGLRenderer's picture of the pose
+            // (reference/make_ref.sh, kept for the 776x460 view an 800x600
+            // window gives; another size needs its own).
+            dir = os.getenv("SAE_HORSE_DIR")
+            if dir == null || dir == "" { dir = "." }
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            if fs.exists(ref) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref}")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}
