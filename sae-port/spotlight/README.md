@@ -13,7 +13,7 @@ with ae3d's copy of three.js's Lambert model, and `gfx.view` shows it.
 
 ![spotlight in sae's window](screenshots/sae-window.png)
 
-*The page in sae's window, the reference pose, time 1; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29.*
+*The page in sae's 800x600 window (the controls take the top, so it cuts the view off at the bottom; the view PNG below is whole), the reference pose, time 1; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29.*
 
 | sae (ae3d, through the GPU helper) | three.js's WebGLRenderer |
 |---|---|
