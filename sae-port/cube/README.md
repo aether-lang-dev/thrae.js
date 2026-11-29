@@ -8,6 +8,16 @@ material, and the geometry that is new or whose attributes changed
 This first cut draws `Mesh` + `MeshNormalMaterial`, front or both sides,
 and warns once for anything else.
 
+## Screenshots
+
+![cube in sae's window](screenshots/sae-window.png)
+
+*The page in sae's window, the last pose, t = 2600 ms; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29.*
+
+![sae's view](screenshots/sae-view.png)
+
+*The view's exact pixels at the same pose, from sae, on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29. This example has no WebGLRenderer picture to set beside it: its spec holds each face's colour to what three.js's own maths says (see below).*
+
 - `three-sae.js` is what a page imports: the scene graph, cameras,
   geometries, `MeshNormalMaterial` and `AeRenderer`, three.js's files
   unmodified. `build.sh` bundles it with esbuild as an ES module

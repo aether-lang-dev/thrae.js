@@ -7,6 +7,18 @@ engine; sae's GPU helper (sae-gfx: ae3d in a process of its own) decodes the
 GIF and draws each frame's one batch with ae3d's copy of three.js's
 `MeshBasicMaterial`, and `gfx.view` shows it.
 
+## Screenshots
+
+![crate in sae's window](screenshots/sae-window.png)
+
+*The page in sae's window, the reference pose, rx 0.6, ry 0.9; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29.*
+
+| sae (ae3d, through the GPU helper) | three.js's WebGLRenderer |
+|---|---|
+| ![sae's view](screenshots/sae-view.png) | ![three.js's picture](reference/three-776x460.png) |
+
+*The same pose, the view's exact pixels: left from sae, on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29; right three.js's own WebGLRenderer (`reference/make_ref.sh`). `reference/check.py` holds the two together in the spec.*
+
 What it took, beyond the horse:
 
 - **`AeTextureLoader`** (`src/renderers/sae/AeTextureLoader.js`, exported

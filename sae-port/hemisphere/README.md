@@ -11,6 +11,18 @@ on sae's engine; sae's GPU helper (sae-gfx: ae3d in a process of its own)
 draws the shadow map and then each frame's one batch, and `gfx.view` shows
 it.
 
+## Screenshots
+
+![hemisphere in sae's window](screenshots/sae-window.png)
+
+*The page in sae's window, the reference pose, 0.3 s into the clip; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29.*
+
+| sae (ae3d, through the GPU helper) | three.js's WebGLRenderer |
+|---|---|
+| ![sae's view](screenshots/sae-view.png) | ![three.js's picture](reference/three-776x410.png) |
+
+*The same pose, the view's exact pixels: left from sae, on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-11-29; right three.js's own WebGLRenderer (`reference/make_ref.sh`). `reference/check.py` holds the two together in the spec.*
+
 What it took, beyond the spot light:
 
 - **The sky.** A host cannot send shader text to the GPU helper, so ae3d
