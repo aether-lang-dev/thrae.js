@@ -1,0 +1,141 @@
+// three.js's textured crate as a sae page (page/index.ts), drawn: a
+// BoxGeometry with a MeshBasicMaterial whose map is crate.gif, the file
+// fetched by AeTextureLoader from the page's origin, sent in the batch and
+// decoded by sae's GPU helper (ae3d.picture), drawn by ae3d's copy of
+// three.js's MeshBasicMaterial. Held to: the texture sent once and kept,
+// the picture moving as the cube turns, Pause and Resume (each greyed out
+// while the other applies), and a reference pose whose every pixel is held
+// to three.js's own WebGLRenderer's picture of it
+// (reference/three-776x460.png, by reference/make_ref.sh;
+// reference/check.py). The pixels go to SAE_CRATE_GRID (default
+// out/crate_pose_grid.txt here); SAE_CRATE_DIR is this directory (default
+// "."). Run with sae's harness, from sae's checkout, after gfx/build.sh
+// (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/crate/spec_crate.ae ~/scm/three.js/sae-port/crate/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// "RRGGBB" (either case) as a number.
+hex_(s: string) -> int {
+    v = 0
+    i = 0
+    while i < string.length(s) {
+        c = string.char_at(s, i)
+        d = 0
+        if c >= 48 && c <= 57 { d = c - 48 }
+        if c >= 65 && c <= 70 { d = c - 55 }
+        if c >= 97 && c <= 102 { d = c - 87 }
+        v = v * 16 + d
+        i = i + 1
+    }
+    return v
+}
+
+// How many of the grid's pixels are the background, black to 2/255.
+background_(grid: string) -> (int, int) {
+    lines = string.string_split(grid, "\n")
+    n = string.string_array_size(lines)
+    bg = 0
+    all = 0
+    k = 0
+    while k < n {
+        l = string.string_array_get(lines, k)
+        if string.length(l) >= 8 {
+            all = all + 1
+            v = hex_(string.string_substring(l, 2, 8))
+            r = (v >> 16) & 255
+            g = (v >> 8) & 255
+            bl = v & 255
+            if r <= 2 && g <= 2 && bl <= 2 { bg = bg + 1 }
+        }
+        k = k + 1
+    }
+    string.string_array_free(lines)
+    return bg, all
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's textured crate on sae, drawn by the GPU helper") {
+        spec.it("loads its GIF, turns, pauses, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("crate texture loaded: 67585 bytes", 30), "crate.gif fetched from the page's origin")
+            spec.assert_true(b.wait_for_console_secs("crate frame 120: meshes 1, vertices 24, triangles 12, draws 1, textures 1", 60),
+                "the BoxGeometry (24 vertices, 12 triangles), one draw, one texture")
+            spec.assert_true(b.wait_for_console_secs("crate frame 240: meshes 1, vertices 24, triangles 12, draws 1, textures 1", 60), "still running")
+            frame = b.console_after("crate frame 240: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " 324 bytes,") == 1, "the texture and the mesh sent once: a later batch is the draw alone (324 bytes)")
+
+            vw = 776
+            vh = 460
+            if b.console_count("crate view ") > 0 {
+                vw, vh = size_(b.console_after("crate view ", b.console_count("crate view ")))
+            }
+            first = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            second = b.vg_grid(vw, vh, 8)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the cube turns")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("crate paused", 10), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            sleep(300)
+            p1 = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 8)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("crate resumed", 10), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            sleep(1000)
+            spec.assert_true(b.vg_grid(vw, vh, 8) != p2, "resumed, it turns again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("crate pose rx 0.6 ry 0.9 at ", 30), "the pose held and drawn")
+            line = b.console_after("crate pose rx 0.6 ry 0.9 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 1 draw, 1 texture, 12 triangles") == 1, "one draw, one texture")
+            grid = b.vg_grid(pw, ph, 1)
+            bg, all = background_(grid)
+            println("  ${all} pixels, ${bg} the background, ${all - bg} the cube")
+            spec.assert_true(all == pw * ph, "every pixel read (${all} of ${pw * ph})")
+            spec.assert_true(bg > all / 3 && all - bg > all / 20, "the background where the cube is not, and the cube where it is")
+            out = os.getenv("SAE_CRATE_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/crate_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+            dir = os.getenv("SAE_CRATE_DIR")
+            if dir == null || dir == "" { dir = "." }
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            if fs.exists(ref) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref}")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

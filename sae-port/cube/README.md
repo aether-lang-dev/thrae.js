@@ -4,7 +4,7 @@
 `render(scene, camera)` walks the scene once and hands the host one batch a
 frame (`gfx.submit`): the camera, each visible mesh's world matrix and
 material, and the geometry that is new or whose attributes changed
-(`version`). The layout is ae3d's (`ae3d.batch`, version 2 since 2026-11-29; version 1 was aether-lang-dev/ae3d#1102).
+(`version`). The layout is ae3d's (`ae3d.batch`, version 3 since 2026-11-29: textures; version 2 added lights, aether-lang-dev/ae3d#1109; version 1 was aether-lang-dev/ae3d#1102).
 This first cut draws `Mesh` + `MeshNormalMaterial`, front or both sides,
 and warns once for anything else.
 
@@ -36,8 +36,10 @@ On cachyos (Mesa 26.3.1 llvmpipe under Xvfb, ae3d#1102's `test_batch`):
   ok   the frames differ in 1633 pixels
 ```
 
-The first batch is 1,216 bytes (the cube's 24 vertices and 36 indices
-with its draw); the second, the mesh kept, is 288. (Version 1's were
+The first batch is 1,252 bytes (the cube's 24 vertices and 36 indices
+with its draw); the second, the mesh kept, is 324. (Version 2's were 1,216
+and 288: version 3 added a textures count, a texture frees count and seven
+words a draw for its map. Version 1's were
 1,176 and 252: version 2 added a lights count, a mesh's attributes word
 and eight words a draw for the standard material.)
 
@@ -86,7 +88,7 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/cube/page 8090 &
 cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/cube/spec_cube.ae ~/scm/three.js/sae-port/cube/page
 ```
 
-It checks the batches (frame 1 is 1,216 bytes, frame 60 288, as on Node),
+It checks the batches (frame 1 is 1,252 bytes, frame 60 324, as on Node),
 that the turning cube is drawn, each pose's faces at the view's pixels to
 3/255 of three.js's colours, the two pictures differing, and the helper
 killed mid-run (`kill -9`): the page is told its scene is lost and goes on,

@@ -61,7 +61,22 @@ Why this shape:
    by `AeRenderer` on the CPU. Its held pose matches `WebGLRenderer`'s
    picture of it to a median of 0/255.
 
-Still to come: textures (a colour slot in ae3d's vertex first; the uv now
-carries vertex colours), point and spot lights, shadows, skinning
+4. Textures (2026-11-29, `sae-port/crate/`): `webgl_geometry_cube`, the
+   textured crate. `AeTextureLoader` (three-sae.js's `TextureLoader`)
+   fetches the image file; `AeRenderer` sends its bytes in the batch and
+   sae's GPU helper decodes it (ae3d.picture, which gained GIF), uploads it
+   as three.js does (mipmapped, sRGB decoded by the sampler) and draws
+   `MeshBasicMaterial` (and `MeshStandardMaterial`) with its map and uv
+   matrix (aether-lang-dev/ae3d#1110, ae3d.batch version 3). Its reference
+   pose matches `WebGLRenderer`'s picture to a median of 1/255.
+
+Still to come, in the batch Paul approved (2026-11-29):
+`webgl_lights_spotlight` and `webgl_lights_hemisphere`, which need
+`MeshLambertMaterial`, `SpotLight` (with a projected `map`),
+`HemisphereLight`, `Fog`, `NeutralToneMapping`, PCF shadow maps for
+directional and spot lights, line segments for the light helpers,
+`PLYLoader`'s 100k-triangle Lucy, and the hemisphere's GLSL sky ported by
+hand into an ae3d quote shader. Then point lights and skinning
 (`SkinnedMesh`: which side blends the bones is a decision, and ae3d's
-motion code is Nic's).
+motion code is Nic's). A mesh's vertex colours still ride in ae3d's
+vertex's uv, so a mesh with both colours and a map draws the map alone.

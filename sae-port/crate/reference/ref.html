@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_geometry_cube), the
+  cube turned RX about x and RY about y, at ?w=&h= pixels, without
+  antialiasing (ae3d's canvas has none yet). When it is drawn the canvas's
+  PNG goes into the page as text, for make_ref.sh to read with the
+  browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+		const RX = 0.6, RY = 0.9;
+
+		const camera = new THREE.PerspectiveCamera( 70, W / H, 0.1, 100 );
+		camera.position.z = 2;
+		const scene = new THREE.Scene();
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		new THREE.TextureLoader().load( '../../../examples/textures/crate.gif', function ( texture ) {
+
+			texture.colorSpace = THREE.SRGBColorSpace;
+			const mesh = new THREE.Mesh( new THREE.BoxGeometry(), new THREE.MeshBasicMaterial( { map: texture } ) );
+			mesh.rotation.x = RX;
+			mesh.rotation.y = RY;
+			scene.add( mesh );
+			renderer.render( scene, camera );
+
+			const pre = document.createElement( 'pre' );
+			pre.id = 'png';
+			pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+			document.body.appendChild( pre );
+
+		} );
+	</script>
+</body>
+</html>
