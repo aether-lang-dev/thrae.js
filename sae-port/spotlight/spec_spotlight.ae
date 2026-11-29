@@ -1,0 +1,149 @@
+// three.js's spot light example as a sae page (page/index.ts), drawn: Lucy
+// (PLYLoader's, from Lucy100k.ply) on a floor, both MeshLambertMaterial,
+// under a HemisphereLight and a SpotLight going round with disturb.jpg
+// projected and a PCF shadow, NeutralToneMapping, by ae3d's copy of
+// three.js's Lambert model through sae's GPU helper. Held to: the model and
+// the texture fetched from the page's origin, the mesh sent once, the
+// picture moving as the light goes round, Pause and Resume (each greyed out
+// while the other applies), the helpers drawn when ticked, and a reference
+// pose whose every pixel is held to three.js's own WebGLRenderer's picture
+// of it (reference/three-WxH.png, by reference/make_ref.sh;
+// reference/check.py). The pixels go to SAE_SPOTLIGHT_GRID (default
+// out/spotlight_pose_grid.txt here); SAE_SPOTLIGHT_DIR is this directory
+// (default "."). Run with sae's harness, from sae's checkout, after
+// gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/spotlight/spec_spotlight.ae ~/scm/three.js/sae-port/spotlight/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// "RRGGBB" (either case) as a number.
+hex_(s: string) -> int {
+    v = 0
+    i = 0
+    while i < string.length(s) {
+        c = string.char_at(s, i)
+        d = 0
+        if c >= 48 && c <= 57 { d = c - 48 }
+        if c >= 65 && c <= 70 { d = c - 55 }
+        if c >= 97 && c <= 102 { d = c - 87 }
+        v = v * 16 + d
+        i = i + 1
+    }
+    return v
+}
+
+// How many of the grid's pixels are the background, black to 2/255.
+background_(grid: string) -> (int, int) {
+    lines = string.string_split(grid, "\n")
+    n = string.string_array_size(lines)
+    bg = 0
+    all = 0
+    k = 0
+    while k < n {
+        l = string.string_array_get(lines, k)
+        if string.length(l) >= 8 {
+            all = all + 1
+            v = hex_(string.string_substring(l, 2, 8))
+            r = (v >> 16) & 255
+            g = (v >> 8) & 255
+            bl = v & 255
+            if r <= 2 && g <= 2 && bl <= 2 { bg = bg + 1 }
+        }
+        k = k + 1
+    }
+    string.string_array_free(lines)
+    return bg, all
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's spot light example on sae, drawn by the GPU helper") {
+        spec.it("loads Lucy and its textures, lights and shadows her, pauses, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("spotlight model: 1900227 bytes", 60), "Lucy100k.ply fetched from the page's origin and parsed by PLYLoader")
+            spec.assert_true(b.wait_for_console_secs("spotlight texture disturb.jpg: 417816 bytes", 60), "disturb.jpg fetched")
+            spec.assert_true(b.wait_for_console_secs("spotlight frame 240: ", 120), "running")
+            frame = b.console_after("spotlight frame 240: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 2, lights 2, textures 1,") == 1, "the floor and Lucy, two lights, the spot's map")
+            spec.assert_true(string.contains(frame, "meshes 2,") == 1, "the floor and Lucy kept, the helpers not drawn")
+
+            vw = 776
+            vh = 350
+            if b.console_count("spotlight view ") > 0 {
+                vw, vh = size_(b.console_after("spotlight view ", b.console_count("spotlight view ")))
+            }
+            first = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            second = b.vg_grid(vw, vh, 8)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the light goes round")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("spotlight paused", 10), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            sleep(300)
+            p1 = b.vg_grid(vw, vh, 8)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 8)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+            b.check("helpers")
+            sleep(1500)
+            p3 = b.vg_grid(vw, vh, 8)
+            spec.assert_true(p3 != p2, "the helpers ticked: their lines drawn")
+            b.check("helpers")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 8) == p2, "the helpers unticked: gone again")
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("spotlight resumed", 10), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            sleep(1000)
+            spec.assert_true(b.vg_grid(vw, vh, 8) != p2, "resumed, the light goes round again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("spotlight pose time 1 at ", 30), "the pose held and drawn")
+            line = b.console_after("spotlight pose time 1 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 2 draws, 2 lights, 1 textures") == 1, "two draws, two lights, one texture")
+            grid = b.vg_grid(pw, ph, 1)
+            bg, all = background_(grid)
+            println("  ${all} pixels, ${bg} the background, ${all - bg} the scene")
+            spec.assert_true(all == pw * ph, "every pixel read (${all} of ${pw * ph})")
+            spec.assert_true(all - bg > all / 4 && bg > all / 10, "the floor and Lucy where they are, the black beyond")
+            out = os.getenv("SAE_SPOTLIGHT_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/spotlight_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+            dir = os.getenv("SAE_SPOTLIGHT_DIR")
+            if dir == null || dir == "" { dir = "." }
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            if fs.exists(ref) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} out/spotlight_diff.png")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

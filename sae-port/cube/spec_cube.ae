@@ -70,9 +70,9 @@ main() {
     spec.describe(fw, "three.js's README cube on sae, drawn by the GPU helper") {
         spec.it("turns in the page, each face the colour three.js says, and survives its helper killed") callback {
             b.navigate(b.test_url("/"))
-            spec.assert_true(b.wait_for_console("cube frame 1: meshes 1, vertices 24, triangles 12, draws 1, 1252 bytes"),
-                "the first frame sends the cube: 1,252 bytes, as on Node")
-            spec.assert_true(b.wait_for_console_secs("cube frame 60: meshes 1, vertices 24, triangles 12, draws 1, 324 bytes", 60),
+            spec.assert_true(b.wait_for_console("cube frame 1: meshes 1, vertices 24, triangles 12, draws 1, 1284 bytes"),
+                "the first frame sends the cube: 1,284 bytes, as on Node")
+            spec.assert_true(b.wait_for_console_secs("cube frame 60: meshes 1, vertices 24, triangles 12, draws 1, 356 bytes", 60),
                 "the 60th sends only its draw")
             spec.assert_true(b.wait_for_console_secs("cube live: ", 30), "the live frames' last picture shown")
             live = b.console_after("cube live: ", 1)

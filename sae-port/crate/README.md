@@ -36,7 +36,7 @@ parsed inside the contained process, as its meshes are.
 an 800x600 window: a 776x460 view):
 
 - `crate.gif` fetched from the page's origin (67,585 bytes) and sent once;
-  a later batch is the draw alone (324 bytes); one mesh, 12 triangles, one
+  a later batch is the draw alone (356 bytes); one mesh, 12 triangles, one
   draw, one texture;
 - the picture moves as the cube turns; Pause and Resume (each greyed out
   while the other applies) stop it where it is and carry on;

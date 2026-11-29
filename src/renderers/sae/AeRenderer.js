@@ -9,19 +9,26 @@
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
-// roughness, metalness, emissive, opacity, vertex colours and colour map)
-// or MeshBasicMaterial (its colour, opacity, vertex colours and colour map),
-// front or both sides, indexed or not; lit by AmbientLights and up
-// to four DirectionalLights, as three.js's physical model lights them
-// (ae3d.batchmaterials). Two things WebGLRenderer does on the GPU are done
-// here, on the CPU, before the mesh is sent:
+// roughness, metalness, emissive, opacity, vertex colours and colour map),
+// MeshLambertMaterial (its colour, emissive, opacity, vertex colours and
+// colour map) or MeshBasicMaterial (its colour, opacity, vertex colours and
+// colour map, wireframe too), front, back or both sides, indexed or not, and
+// LineSegments, Line and LineLoop with LineBasicMaterial; lit by
+// AmbientLights, a HemisphereLight, up to four DirectionalLights and two
+// SpotLights (a SpotLight's map projected), as three.js's lights light them
+// (ae3d.batchmaterials), with PCFShadowMap shadows from two of them when
+// shadowMap.enabled, NeutralToneMapping and a linear Fog. Things
+// WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
+// is sent:
 //
 // - morph targets: the mesh's positions (and normals, where it has
 //   morphed normals) blended by the object's morphTargetInfluences, as
 //   three.js's morphtarget_vertex blends them; a morphed mesh is sent again
 //   whenever its influences change;
 // - flatShading: the mesh unshared, each triangle its own three vertices,
-//   with its face's normal, which is what three.js's derivative normal is.
+//   with its face's normal, which is what three.js's derivative normal is;
+// - lines: a Line's or LineLoop's points made pairs, and a wireframe
+//   material's triangles made their edges, as WebGLGeometries makes them.
 //
 // A colour map is sent as its image file's bytes (AeTextureLoader's
 // texture.image.aeBytes), once and again when its version changes, and the
@@ -29,30 +36,48 @@
 // and centre) goes with each draw. A mesh's vertex colours and a map are not
 // drawn together yet (ae3d's vertex carries the one in the other's place).
 //
-// Anything else (other objects, materials, maps, lights; skinning,
+// A ShaderMaterial is drawn only where ae3d has a copy of its shaders,
+// written by hand: the one sky gradient of webgl_lights_hemisphere
+// (`material.userData.aeShader === 'sky'`, set by the page beside its
+// GLSL). Anything else (other objects, materials, maps, lights; skinning,
 // instancing, groups, drawRange) is skipped or left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 
 import { Color } from '../../math/Color.js';
 import { Vector3 } from '../../math/Vector3.js';
-import { DoubleSide, BackSide, SRGBColorSpace } from '../../constants.js';
+import { Matrix4 } from '../../math/Matrix4.js';
+import { DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, PCFShadowMap, LinearFilter, NearestFilter } from '../../constants.js';
 
 const MAGIC = 0x31424541; // "AEB1"
 const VERSION = 3;
-const HEADER_WORDS = 40;
-const LIGHT_WORDS = 8;
+const HEADER_WORDS = 48;
+const LIGHT_WORDS = 44;
 const DRAW_WORDS = 35;
 const MATERIAL_NORMAL = 1;
 const MATERIAL_STANDARD = 2;
 const MATERIAL_BASIC = 3;
+const MATERIAL_LAMBERT = 4;
+const MATERIAL_SKY = 5; // ae3d's copy of webgl_lights_hemisphere's sky ShaderMaterial
 const TEXTURE_SRGB = 1;
+const TEXTURE_LINEAR = 2;
 const FLAG_DOUBLE_SIDE = 1;
 const FLAG_MESH_COLOURS = 2;
+const FLAG_BACK_SIDE = 4;
+const FLAG_CASTS = 8;
+const FLAG_RECEIVES = 16;
+const FLAG_NO_TONE = 32;
+const FLAG_NO_FOG = 64;
 const MESH_COLOURS = 1;
+const MESH_LINES = 2;
 const LIGHT_AMBIENT = 1;
 const LIGHT_DIRECTIONAL = 2;
+const LIGHT_HEMISPHERE = 3;
+const LIGHT_SPOT = 4;
 const MAX_DIRECTIONAL = 4;
+const MAX_SPOT = 2;
+const MAX_SLOTS = 2;
+const _vp = new Matrix4();
 const DERIVED_IDS = 0x40000000; // a mesh made here from a geometry (morphed or unshared): one an object
 
 const IDENTITY3 = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
@@ -74,6 +99,9 @@ class AeRenderer {
 		this.height = height;
 		this.domElement = null;
 		this.outputColorSpace = SRGBColorSpace;
+		this.toneMapping = NoToneMapping;
+		this.toneMappingExposure = 1;
+		this.shadowMap = { enabled: false, type: PCFShadowMap };
 		this.handle = gfx.scene( width, height );
 		this.info = { frame: 0, meshes: 0, draws: 0, lights: 0, bytes: 0, sent: 0 };
 		this._clear = new Color( 0x000000 );
@@ -152,27 +180,47 @@ class AeRenderer {
 		const textures = []; // { id, texture } to send
 		const lights = [];
 		const seenDerived = new Set();
-		let directional = 0;
+		let directional = 0, spots = 0, hemispheres = 0, slots = 0;
+		const shadows = this.shadowMap.enabled === true;
+		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
 		scene.traverseVisible( ( object ) => {
 
 			if ( object.isAmbientLight ) {
 
-				lights.push( object );
+				lights.push( { light: object } );
 				return;
 
 			}
 
-			if ( object.isDirectionalLight ) {
+			if ( object.isDirectionalLight || object.isSpotLight || object.isHemisphereLight ) {
 
-				if ( directional === MAX_DIRECTIONAL ) {
+				if ( object.isDirectionalLight && directional === MAX_DIRECTIONAL ) return this._warn( 'a fifth DirectionalLight' );
+				if ( object.isSpotLight && spots === MAX_SPOT ) return this._warn( 'a third SpotLight' );
+				if ( object.isHemisphereLight && hemispheres === 1 ) return this._warn( 'a second HemisphereLight' );
+				if ( object.isDirectionalLight ) directional ++;
+				if ( object.isSpotLight ) spots ++;
+				if ( object.isHemisphereLight ) hemispheres ++;
+				const entry = { light: object, shadow: false, map: 0 };
+				const casts = shadows && object.castShadow === true && ! object.isHemisphereLight;
+				const map = object.isSpotLight ? this._map( object.map, textures ) : 0;
+				if ( casts || map !== 0 ) {
 
-					this._warn( 'a fifth DirectionalLight' );
-					return;
+					if ( slots === MAX_SLOTS ) {
+
+						this._warn( 'a third light casting a shadow or projecting a map' );
+
+					} else {
+
+						slots ++;
+						entry.shadow = casts;
+						entry.map = map;
+						object.shadow.updateMatrices( object );
+
+					}
 
 				}
 
-				directional ++;
-				lights.push( object );
+				lights.push( entry );
 				return;
 
 			}
@@ -184,26 +232,34 @@ class AeRenderer {
 
 			}
 
-			if ( ! object.isMesh ) return;
+			const lines = object.isLine === true;
+			if ( ! object.isMesh && ! lines ) return;
 			const material = object.material;
-			const standard = ! Array.isArray( material ) && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
-			const basic = ! Array.isArray( material ) && material.isMeshBasicMaterial === true;
-			if ( Array.isArray( material ) || ( ! material.isMeshNormalMaterial && ! standard && ! basic ) || material.side === BackSide || object.isInstancedMesh || object.isSkinnedMesh ) {
+			const one = ! Array.isArray( material );
+			const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
+			const lambert = one && material.isMeshLambertMaterial === true;
+			const basic = one && ( material.isMeshBasicMaterial === true || ( lines && material.isLineBasicMaterial === true ) );
+			const sky = one && material.isShaderMaterial === true && material.userData.aeShader === 'sky';
+			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! basic && ! sky ) || ( lines && ! basic ) || object.isInstancedMesh || object.isSkinnedMesh || object.isPoints ) {
 
 				this._warn( object.type + ' with ' + ( Array.isArray( material ) ? 'several materials' : material.type ) );
 				return;
 
 			}
 
-			const kind = standard ? MATERIAL_STANDARD : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
-			if ( kind !== MATERIAL_NORMAL ) this._mapsWarned( material );
+			const kind = sky ? MATERIAL_SKY : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
+			if ( kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ) this._mapsWarned( material );
 
 			const geometry = object.geometry;
 			const position = geometry.attributes.position;
 			if ( position === undefined ) return;
 
-			let coloured = kind !== MATERIAL_NORMAL && material.vertexColors === true && geometry.attributes.color !== undefined;
-			const map = kind !== MATERIAL_NORMAL ? this._map( material.map, textures ) : 0;
+			// Lines: a Line's strip or LineLoop's loop made pairs; a wireframe
+			// mesh's triangles made their edges.
+			const shape = lines ? ( object.isLineSegments ? 'segments' : object.isLineLoop ? 'loop' : 'strip' ) : ( basic && material.wireframe === true ? 'wireframe' : '' );
+			if ( ! lines && material.wireframe === true && ! basic ) this._warn( material.type + ' wireframe' );
+			let coloured = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY && material.vertexColors === true && geometry.attributes.color !== undefined;
+			const map = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ? this._map( material.map, textures ) : 0;
 			if ( map !== 0 && coloured ) {
 
 				this._warn( 'vertex colours with a map (the map is drawn)' );
@@ -211,10 +267,10 @@ class AeRenderer {
 
 			}
 			const morphed = geometry.morphAttributes.position !== undefined && object.morphTargetInfluences !== undefined;
-			const flat = standard && material.flatShading === true;
+			const flat = ( standard || lambert ) && material.flatShading === true;
 			let id;
-			let versions = this._versions( geometry ) + ( coloured ? ':c' : '' );
-			if ( morphed || flat ) {
+			let versions = this._versions( geometry ) + ( coloured ? ':c' : '' ) + ( shape ? ':' + shape : '' );
+			if ( morphed || flat || shape ) {
 
 				id = this._derived.get( object );
 				if ( id === undefined ) {
@@ -240,11 +296,11 @@ class AeRenderer {
 				const gone = this._freed.indexOf( id );
 				if ( gone >= 0 ) this._freed.splice( gone, 1 ); // disposed and drawn again: sent anew
 				this._sent.set( id, versions );
-				if ( ! meshes.some( ( m ) => m.id === id ) ) meshes.push( { id, geometry, object, coloured, morphed, flat } );
+				if ( ! meshes.some( ( m ) => m.id === id ) ) meshes.push( { id, geometry, object, coloured, morphed, flat, shape } );
 
 			}
 
-			draws.push( { id, object, material, kind, coloured, map } );
+			draws.push( { id, object, material, kind, coloured, map, lines: shape !== '' } );
 
 		} );
 
@@ -258,7 +314,9 @@ class AeRenderer {
 		}
 
 		const background = scene.background && scene.background.isColor ? scene.background : null;
-		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), draws, background );
+		if ( scene.fog && ! scene.fog.isFog ) this._warn( 'FogExp2' );
+		if ( this.toneMapping !== NoToneMapping && this.toneMapping !== NeutralToneMapping ) this._warn( 'a tone mapping other than NeutralToneMapping' );
+		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), draws, background, scene.fog && scene.fog.isFog ? scene.fog : null );
 		this.gfx.submit( this.handle, new Uint8Array( batch ) );
 		this.info.frame ++;
 		this.info.meshes = this._sent.size;
@@ -353,7 +411,7 @@ class AeRenderer {
 	// first when the object or its material asks.
 	_mesh( m ) {
 
-		const { id, geometry, object, coloured, morphed, flat } = m;
+		const { id, geometry, object, coloured, morphed, flat, shape } = m;
 		const a = geometry.attributes;
 		const count = a.position.count;
 		let position = floats( a.position, count, 3 );
@@ -415,12 +473,45 @@ class AeRenderer {
 
 		}
 
-		return { id, vertices: position.length / 3, position, normal, uv, colour, index };
+		if ( shape ) {
+
+			// Pairs of points, a segment each, as WebGLRenderer draws them:
+			// LINES as they are, a strip's and a loop's points in order (the
+			// loop closed), a wireframe's triangles' three edges each
+			// (WebGLGeometries.getWireframeAttribute).
+			const n = index ? index.length : position.length / 3;
+			const at = ( i ) => index ? index[ i ] : i;
+			const pairs = [];
+			if ( shape === 'segments' ) {
+
+				for ( let i = 0; i + 1 < n; i += 2 ) pairs.push( at( i ), at( i + 1 ) );
+
+			} else if ( shape === 'wireframe' ) {
+
+				for ( let i = 0; i + 2 < n; i += 3 ) {
+
+					const a = at( i ), b = at( i + 1 ), c = at( i + 2 );
+					pairs.push( a, b, b, c, c, a );
+
+				}
+
+			} else {
+
+				for ( let i = 0; i + 1 < n; i ++ ) pairs.push( at( i ), at( i + 1 ) );
+				if ( shape === 'loop' && n > 1 ) pairs.push( at( n - 1 ), at( 0 ) );
+
+			}
+
+			index = Uint32Array.from( pairs );
+
+		}
+
+		return { id, vertices: position.length / 3, position, normal, uv, colour, index, lines: shape !== '' && shape !== undefined };
 
 	}
 
 	// One batch, ae3d.batch's layout version 3, all 32-bit little-endian words.
-	_write( camera, lights, textures, meshes, draws, background ) {
+	_write( camera, lights, textures, meshes, draws, background, fog ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
 		for ( const t of textures ) words += 3 + ( ( t.texture.image.aeBytes.length + 3 ) >> 2 );
@@ -443,27 +534,77 @@ class AeRenderer {
 		// the background (or the clear colour) in the output colour space.
 		( background || this._clear ).getRGB( _rgb, this.outputColorSpace );
 		f[ 36 ] = _rgb.r; f[ 37 ] = _rgb.g; f[ 38 ] = _rgb.b; f[ 39 ] = background ? 1 : this._clearAlpha;
+		// The tone mapping and its exposure; the fog, its colour as the
+		// canvas shows it (three.js's getUnlitUniformColorSpace), near, far.
+		u[ 40 ] = this.toneMapping === NeutralToneMapping ? 1 : 0;
+		f[ 41 ] = this.toneMappingExposure;
+		u[ 42 ] = fog ? 1 : 0;
+		if ( fog ) {
+
+			fog.color.getRGB( _rgb, this.outputColorSpace );
+			f[ 43 ] = _rgb.r; f[ 44 ] = _rgb.g; f[ 45 ] = _rgb.b; f[ 46 ] = fog.near; f[ 47 ] = fog.far;
+
+		}
 
 		let at = HEADER_WORDS;
 		u[ at ++ ] = lights.length;
-		for ( const light of lights ) {
+		for ( const entry of lights ) {
 
+			const light = entry.light;
 			// Linear, as three.js's light uniforms are: its colour times its intensity.
 			f[ at + 1 ] = light.color.r * light.intensity;
 			f[ at + 2 ] = light.color.g * light.intensity;
 			f[ at + 3 ] = light.color.b * light.intensity;
-			if ( light.isDirectionalLight ) {
+			if ( light.isDirectionalLight || light.isSpotLight ) {
 
 				// Toward the light, as WebGLLights works it out (before the view's turn).
 				_from.setFromMatrixPosition( light.matrixWorld );
 				_to.setFromMatrixPosition( light.target.matrixWorld );
-				_from.sub( _to );
-				u[ at ] = LIGHT_DIRECTIONAL;
+				_to.subVectors( _from, _to );
+				u[ at ] = light.isSpotLight ? LIGHT_SPOT : LIGHT_DIRECTIONAL;
+				f[ at + 4 ] = _to.x; f[ at + 5 ] = _to.y; f[ at + 6 ] = _to.z;
+				f[ at + 7 ] = _from.x; f[ at + 8 ] = _from.y; f[ at + 9 ] = _from.z;
+
+			} else if ( light.isHemisphereLight ) {
+
+				// Its sky's direction: its position, as WebGLLights takes it.
+				_from.setFromMatrixPosition( light.matrixWorld );
+				u[ at ] = LIGHT_HEMISPHERE;
 				f[ at + 4 ] = _from.x; f[ at + 5 ] = _from.y; f[ at + 6 ] = _from.z;
+				f[ at + 10 ] = light.groundColor.r * light.intensity;
+				f[ at + 11 ] = light.groundColor.g * light.intensity;
+				f[ at + 12 ] = light.groundColor.b * light.intensity;
 
 			} else {
 
 				u[ at ] = LIGHT_AMBIENT;
+
+			}
+
+			if ( light.isSpotLight ) {
+
+				f[ at + 13 ] = light.distance;
+				f[ at + 14 ] = light.decay;
+				f[ at + 15 ] = Math.cos( light.angle );
+				f[ at + 16 ] = Math.cos( light.angle * ( 1 - light.penumbra ) );
+
+			}
+
+			u[ at + 17 ] = entry.map || 0;
+			if ( entry.shadow || entry.map ) {
+
+				const shadow = light.shadow;
+				u[ at + 18 ] = entry.shadow ? 1 : 0;
+				f[ at + 19 ] = shadow.intensity;
+				f[ at + 20 ] = shadow.bias;
+				f[ at + 21 ] = shadow.normalBias;
+				f[ at + 22 ] = shadow.radius;
+				u[ at + 23 ] = shadow.mapSize.x;
+				u[ at + 24 ] = shadow.mapSize.y;
+				// Its camera's projection times its view (updateMatrices ran
+				// when the scene was walked).
+				_vp.multiplyMatrices( shadow.camera.projectionMatrix, shadow.camera.matrixWorldInverse );
+				f.set( _vp.elements, at + 25 );
 
 			}
 
@@ -475,7 +616,9 @@ class AeRenderer {
 		for ( const t of textures ) {
 
 			const bytes = t.texture.image.aeBytes;
-			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length; u[ at ++ ] = t.texture.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0;
+			const tx = t.texture;
+			const linear = tx.generateMipmaps === false || tx.minFilter === LinearFilter || tx.minFilter === NearestFilter;
+			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length; u[ at ++ ] = ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 );
 			new Uint8Array( buffer, at * 4, bytes.length ).set( bytes );
 			at += ( bytes.length + 3 ) >> 2;
 
@@ -488,7 +631,7 @@ class AeRenderer {
 		for ( const m of meshes ) {
 
 			const v = m.vertices;
-			u[ at ++ ] = m.id; u[ at ++ ] = v; u[ at ++ ] = m.index ? m.index.length : 0; u[ at ++ ] = m.colour ? MESH_COLOURS : 0;
+			u[ at ++ ] = m.id; u[ at ++ ] = v; u[ at ++ ] = m.index ? m.index.length : 0; u[ at ++ ] = ( m.colour ? MESH_COLOURS : 0 ) | ( m.lines ? MESH_LINES : 0 );
 			f.set( m.position, at ); at += v * 3;
 			f.set( m.normal, at ); at += v * 3;
 			f.set( m.uv, at ); at += v * 2;
@@ -515,19 +658,34 @@ class AeRenderer {
 			const material = d.material;
 			u[ at ] = d.id;
 			u[ at + 1 ] = d.kind;
-			u[ at + 2 ] = ( material.side === DoubleSide ? FLAG_DOUBLE_SIDE : 0 ) | ( d.coloured ? FLAG_MESH_COLOURS : 0 );
+			const object = d.object;
+			const casts = this.shadowMap.enabled === true && object.castShadow === true && ! d.lines;
+			const receives = this.shadowMap.enabled === true && object.receiveShadow === true && ! d.lines;
+			u[ at + 2 ] = ( material.side === DoubleSide && ! d.lines ? FLAG_DOUBLE_SIDE : 0 ) | ( material.side === BackSide && ! d.lines ? FLAG_BACK_SIDE : 0 ) |
+				( d.coloured ? FLAG_MESH_COLOURS : 0 ) | ( casts ? FLAG_CASTS : 0 ) | ( receives ? FLAG_RECEIVES : 0 ) |
+				( material.toneMapped === false ? FLAG_NO_TONE : 0 ) | ( material.fog === false ? FLAG_NO_FOG : 0 );
 			f[ at + 3 ] = material.opacity;
 			f.set( d.object.matrixWorld.elements, at + 4 );
-			if ( d.kind !== MATERIAL_NORMAL ) {
+			if ( d.kind === MATERIAL_SKY ) {
+
+				// The sky's uniforms: its top colour, its bottom (where the
+				// emissive goes), its offset and exponent (the roughness's and
+				// metalness's places).
+				const un = material.uniforms;
+				f[ at + 20 ] = un.topColor.value.r; f[ at + 21 ] = un.topColor.value.g; f[ at + 22 ] = un.topColor.value.b;
+				f[ at + 23 ] = un.offset.value; f[ at + 24 ] = un.exponent.value;
+				f[ at + 25 ] = un.bottomColor.value.r; f[ at + 26 ] = un.bottomColor.value.g; f[ at + 27 ] = un.bottomColor.value.b;
+
+			} else if ( d.kind !== MATERIAL_NORMAL ) {
 
 				f[ at + 20 ] = material.color.r; f[ at + 21 ] = material.color.g; f[ at + 22 ] = material.color.b;
 
 			}
 
-			if ( d.kind === MATERIAL_STANDARD ) {
+			if ( d.kind === MATERIAL_STANDARD || d.kind === MATERIAL_LAMBERT ) {
 
-				f[ at + 23 ] = material.roughness;
-				f[ at + 24 ] = material.metalness;
+				f[ at + 23 ] = d.kind === MATERIAL_STANDARD ? material.roughness : 1;
+				f[ at + 24 ] = d.kind === MATERIAL_STANDARD ? material.metalness : 0;
 				const e = material.emissiveIntensity;
 				f[ at + 25 ] = material.emissive.r * e; f[ at + 26 ] = material.emissive.g * e; f[ at + 27 ] = material.emissive.b * e;
 
