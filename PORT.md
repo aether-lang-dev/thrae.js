@@ -76,7 +76,11 @@ Why this shape:
    projected map and a PCF shadow, `NeutralToneMapping`, its light helpers
    as lines (aether-lang-dev/ae3d#1110, ae3d.batch version 3 grown to a
    48-word header and 44-word lights). Its reference pose matches
-   `WebGLRenderer`'s picture to a median of 0/255 (99.88% within 6/255).
+   `WebGLRenderer`'s picture to a median of 0/255 (99.88% within 6/255). Lucy is parsed in a
+   sae `Worker` (`ply-worker.js`, a runtime of its own on a thread of its
+   own: sae's docs/design/workers.md), her arrays transferred back, so no
+   entry of the page's runs past sae's 5 s limit and the window does not
+   freeze while she loads.
 
 6. The hemisphere light example (2026-11-29, `sae-port/hemisphere/`):
    `webgl_lights_hemisphere`, the flamingo (`GLTFLoader`, morph targets,
@@ -93,8 +97,6 @@ Why this shape:
 
 Still to come: point lights and skinning (`SkinnedMesh`: which side blends
 the bones is a decision, and ae3d's motion code is Nic's); a general answer
-for `ShaderMaterial` (the sky's mark is one shader's copy). sae's 5 s limit
-for one entry into a page's JS is less than `PLYLoader` takes over Lucy's
-100,000 triangles on an interpreter; the spotlight's spec raises it.
+for `ShaderMaterial` (the sky's mark is one shader's copy).
 A mesh's vertex colours still ride in ae3d's
 vertex's uv, so a mesh with both colours and a map draws the map alone.

@@ -33,14 +33,20 @@ for them): the camera is where they put it, looking at their target. Its
 lil-gui panel is sae's own controls for the same settings (a picker for the
 map, a field for the colour, sliders, the helpers' check box).
 
-`PLYLoader` parsing Lucy's 100,000 triangles, then three.js computing her
-normals and bounding sphere, is one entry into the page's JS that takes
-longer than sae's 5 s limit for one (`SAE_PAGE_TIME_MS`) on ae-x64; the
-spec and the commands below raise it to 120 s.
+Lucy is parsed in a worker (`ply-worker.js`, sae's `Worker`: a runtime of
+its own on a thread of its own, sae's `docs/design/workers.md`): three.js's
+`PLYLoader` parses her bytes, and her normals and bounding sphere are
+computed there; the arrays come back transferred, and the page makes her
+geometry of them. On the page's thread that work was one entry of more than
+sae's 5 s limit for one (`SAE_PAGE_TIME_MS`) on ae-x64, and the window
+froze while it ran; in the worker no entry of the page's runs long, and the
+spec runs with sae's default limit.
 
 `build.sh` bundles `three-sae.js` (the core, `AeRenderer`,
 `AeTextureLoader` as `TextureLoader`, `PLYLoader`) with esbuild (0.25) into
-`dist/three-sae.js` (1.18 MB) and copies it to `page/`. `page/textures/`
+`dist/three-sae.js` (1.18 MB), and `ply-worker.js` (`PLYLoader` and what it
+needs of the core) into `dist/ply-worker.js` (325 KB, one classic script),
+and copies both to `page/`. `page/textures/`
 and `page/models/` link to the example's files.
 
 ## Verified (2026-11-29)
@@ -52,6 +58,12 @@ Xvfb, an 800x600 window: a 776x350 view under the panel):
   and the three textures fetched from the page's origin; two meshes kept
   (100,002 triangles), two draws, two lights, the spot's map, drawn by the
   helper in about 60 ms with its 1024-a-side shadow map;
+- Lucy parsed in the worker in 3.4 to 4.3 s while the page went on: its
+  50 ms interval ticked 71 times meanwhile, and the page's one entry for
+  her (her geometry made of the arrays) took under a millisecond. The same
+  parse on the page's thread was one entry of 3.2 s with the page frozen
+  (no tick), and past sae's 5 s limit on another run (interrupted); the
+  spec runs with sae's default limit;
 - the picture moves as the light goes round; Pause and Resume (each greyed
   out while the other applies) stop it where it is and carry on; the
   helpers ticked draw their lines and unticked are gone again;
@@ -74,12 +86,12 @@ its checks.
 
 ```sh
 ESBUILD=/path/to/esbuild sae-port/spotlight/build.sh
-cd ~/scm/sae && SAE_PAGE_TIME_MS=120000 SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/spotlight/spec_spotlight.ae ~/scm/three.js/sae-port/spotlight/page
+cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/spotlight/spec_spotlight.ae ~/scm/three.js/sae-port/spotlight/page
 ```
 
 To watch it:
 
 ```sh
 cd ~/scm/sae && target/pageserver ../three.js/sae-port/spotlight/page 8090 &
-SAE_PAGE_TIME_MS=120000 ~/scm/sae/target/build/bin/sae http://127.0.0.1:8090/ --uncontained-gfx
+~/scm/sae/target/build/bin/sae http://127.0.0.1:8090/ --uncontained-gfx
 ```

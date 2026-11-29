@@ -12,9 +12,15 @@
 // Differences from the example:
 // - THREE.TextureLoader is AeTextureLoader (three-sae.js): sae has no <img>,
 //   so it fetches each file from the page's own origin and AeRenderer sends
-//   its bytes for the helper to decode. PLYLoader parses the bytes sae's
-//   http.get brings (res.bytes()), which is what PLYLoader.load does after
-//   its fetch.
+//   its bytes for the helper to decode.
+// - Lucy is parsed in a worker (ply-worker.js, sae's Worker: a runtime of its
+//   own on a thread of its own): PLYLoader parses the bytes sae's http.get
+//   brings (res.bytes()), which is what PLYLoader.load does after its fetch,
+//   and the worker scales her and computes her normals and bounding sphere,
+//   then sends the arrays back (transferred). Parsing her 100,000 triangles
+//   on the page's thread would run past a page entry's 5 s limit, and
+//   freeze the window while it ran. The page makes the geometry of the
+//   arrays and goes on as the example does.
 // - No OrbitControls (sae has no DOM pointer events for it): the camera is
 //   where the example's controls put it, looking at their target.
 // - lil-gui's panel is sae's controls for the same settings, with the
@@ -158,14 +164,29 @@ function init() {
 
   // Model
 
+  const ply = new Worker('ply-worker.js', { name: 'ply' });
+  ply.onerror = (ev: any) => print(`spotlight: the worker failed: ${ev.message}`);
   http.get('models/ply/binary/Lucy100k.ply', (res: sae.HttpResponse) => {
 
     if (!res.ok) { print(`spotlight: no model: ${res.error || res.status}`); return; }
     const bytes = res.bytes();
-    const geometry = new THREE.PLYLoader().parse(bytes.buffer);
+    const size = bytes.length;
+    ply.onmessage = (ev: any) => { lucy(size, ev.data); ply.terminate(); };
+    ply.postMessage({ buffer: bytes.buffer }, [bytes.buffer]);
 
-    geometry.scale(0.0024, 0.0024, 0.0024);
-    geometry.computeVertexNormals();
+  });
+
+  // Lucy's geometry, from the worker's arrays (scaled, with normals and a
+  // bounding sphere already), and the example's code for her from there.
+  function lucy(size: number, d: any) {
+
+    const geometry = new THREE.BufferGeometry();
+    for (const name in d.attributes) {
+      const a = d.attributes[name];
+      geometry.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+    }
+    if (d.index) geometry.setIndex(new THREE.BufferAttribute(d.index, 1));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
 
     const material = new THREE.MeshLambertMaterial();
 
@@ -176,9 +197,9 @@ function init() {
     mesh.receiveShadow = true;
     scene.add(mesh);
     loaded++;
-    print(`spotlight model: ${bytes.length} bytes, ${geometry.attributes.position.count} vertices, ${geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3} triangles`);
+    print(`spotlight model: ${size} bytes, ${geometry.attributes.position.count} vertices, ${geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3} triangles, parsed in a worker in ${Math.round(d.ms)} ms`);
 
-  });
+  }
 
   //
 
