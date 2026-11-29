@@ -128,6 +128,20 @@ main() {
             }
             werr = fs.write(out, "${pw} ${ph}\n${grid}")
             spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            _m = fs.mkdir_p("out")
+            dir0 = os.getenv("SAE_HEMISPHERE_DIR")
+            if dir0 == null || dir0 == "" { dir0 = "." }
+            win = "out/hemisphere-sae-window.png"
+            view = "out/hemisphere-sae-view.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            rc1 = os.system("python3 -I ${dir0}/../grid2png.py --is-png ${win}")
+            spec.assert_true(rc1 == 0, "${win} is a non-empty PNG")
+            rc2 = os.system("python3 -I ${dir0}/../grid2png.py ${out} ${view}")
+            rc3 = os.system("python3 -I ${dir0}/../grid2png.py --is-png ${view}")
+            spec.assert_true(rc2 == 0 && rc3 == 0, "${view} written, a non-empty PNG")
             dir = os.getenv("SAE_HEMISPHERE_DIR")
             if dir == null || dir == "" { dir = "." }
             ref = "${dir}/reference/three-${pw}x${ph}.png"

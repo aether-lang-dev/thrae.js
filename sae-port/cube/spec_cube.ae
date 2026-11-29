@@ -13,6 +13,7 @@
 import std.spec
 import std.string
 import std.os
+import std.fs
 import saedriver as b
 import uidriver
 
@@ -91,6 +92,25 @@ main() {
             w2, h2 = view_size_("2600", 1)
             second = b.vg_grid(w2, h2, 8)
             spec.assert_true(string.length(first) > 1000 && first != second, "the two pictures differ")
+
+            // The last pose as pictures (README "Screenshots"): the whole
+            // window as sae's driver sees it, and the view's exact pixels
+            // (SAE_CUBE_DIR is this directory, default ".").
+            _m = fs.mkdir_p("out")
+            dir0 = os.getenv("SAE_CUBE_DIR")
+            if dir0 == null || dir0 == "" { dir0 = "." }
+            grid = b.vg_grid(w2, h2, 1)
+            out = "out/cube_pose_grid.txt"
+            werr = fs.write(out, "${w2} ${h2}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+            win = "out/cube-sae-window.png"
+            view = "out/cube-sae-view.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            rc1 = os.system("python3 -I ${dir0}/../grid2png.py --is-png ${win}")
+            spec.assert_true(rc1 == 0, "${win} is a non-empty PNG")
+            rc2 = os.system("python3 -I ${dir0}/../grid2png.py ${out} ${view}")
+            rc3 = os.system("python3 -I ${dir0}/../grid2png.py --is-png ${view}")
+            spec.assert_true(rc2 == 0 && rc3 == 0, "${view} written, a non-empty PNG")
 
             // The helper killed mid-run: the page told, the browser going on.
             spec.assert_true(b.wait_for_console("cube poses done"), "watching")
