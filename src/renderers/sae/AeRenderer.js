@@ -454,39 +454,12 @@ class AeRenderer {
 		if ( flat ) {
 
 			const n = index ? index.length : count;
-			const at = ( i ) => index ? index[ i ] : i;
 			const p = new Float32Array( n * 3 );
 			const t = new Float32Array( n * 2 );
 			const c = colour ? new Float32Array( n * 3 ) : null;
-			for ( let i = 0; i < n; i ++ ) {
-
-				const k = at( i );
-				p[ i * 3 ] = position[ k * 3 ]; p[ i * 3 + 1 ] = position[ k * 3 + 1 ]; p[ i * 3 + 2 ] = position[ k * 3 + 2 ];
-				t[ i * 2 ] = uv[ k * 2 ]; t[ i * 2 + 1 ] = uv[ k * 2 + 1 ];
-				if ( c ) {
-
-					c[ i * 3 ] = colour[ k * 3 ]; c[ i * 3 + 1 ] = colour[ k * 3 + 1 ]; c[ i * 3 + 2 ] = colour[ k * 3 + 2 ];
-
-				}
-
-			}
-
+			unshare( p, t, c, position, uv, colour, index, n );
 			const f = new Float32Array( n * 3 );
-			for ( let i = 0; i + 2 < n; i += 3 ) {
-
-				const ax = p[ i * 3 ], ay = p[ i * 3 + 1 ], az = p[ i * 3 + 2 ];
-				const ux = p[ i * 3 + 3 ] - ax, uy = p[ i * 3 + 4 ] - ay, uz = p[ i * 3 + 5 ] - az;
-				const vx = p[ i * 3 + 6 ] - ax, vy = p[ i * 3 + 7 ] - ay, vz = p[ i * 3 + 8 ] - az;
-				let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-				const len = Math.hypot( nx, ny, nz ) || 1;
-				nx /= len; ny /= len; nz /= len;
-				for ( let j = 0; j < 3; j ++ ) {
-
-					f[ ( i + j ) * 3 ] = nx; f[ ( i + j ) * 3 + 1 ] = ny; f[ ( i + j ) * 3 + 2 ] = nz;
-
-				}
-
-			}
+			faceNormals( f, p, n );
 
 			position = p; normal = f; uv = t; colour = c; index = null;
 
@@ -773,23 +746,74 @@ function blend( base, targets, influences, relative, count ) {
 	let sum = 0;
 	for ( let t = 0; t < targets.length; t ++ ) sum += influences[ t ] || 0;
 	const keep = relative ? 1 : 1 - sum;
-	for ( let i = 0; i < count * 3; i ++ ) out[ i ] = base[ i ] * keep;
+	scaled( out, base, keep, count * 3 );
 	for ( let t = 0; t < targets.length; t ++ ) {
 
 		const w = influences[ t ] || 0;
 		if ( w === 0 ) continue;
-		const target = targets[ t ];
-		for ( let i = 0; i < count; i ++ ) {
+		addScaled( out, floats( targets[ t ], count, 3 ), w, count * 3 );
 
-			out[ i * 3 ] += target.getX( i ) * w;
-			out[ i * 3 + 1 ] += target.getY( i ) * w;
-			out[ i * 3 + 2 ] += target.getZ( i ) * w;
+	}
+
+	return out;
+
+}
+
+// The numeric loops of _mesh and blend, each over typed arrays alone, so
+// each can be routed whole (sae-port/accel): out[i] = from[i] * k for the
+// first n items ...
+function scaled( out, from, k, n ) {
+
+	for ( let i = 0; i < n; i ++ ) out[ i ] = from[ i ] * k;
+
+}
+
+// ... out[i] += from[i] * w ...
+function addScaled( out, from, w, n ) {
+
+	for ( let i = 0; i < n; i ++ ) out[ i ] += from[ i ] * w;
+
+}
+
+// ... item index[i] (or i, without an index) of position, uv and colour (if
+// any) as item i of p, t and c, for i < n: a mesh unshared, a vertex a
+// corner, for flat shading ...
+function unshare( p, t, c, position, uv, colour, index, n ) {
+
+	for ( let i = 0; i < n; i ++ ) {
+
+		const k = index ? index[ i ] : i;
+		p[ i * 3 ] = position[ k * 3 ]; p[ i * 3 + 1 ] = position[ k * 3 + 1 ]; p[ i * 3 + 2 ] = position[ k * 3 + 2 ];
+		t[ i * 2 ] = uv[ k * 2 ]; t[ i * 2 + 1 ] = uv[ k * 2 + 1 ];
+		if ( c ) {
+
+			c[ i * 3 ] = colour[ k * 3 ]; c[ i * 3 + 1 ] = colour[ k * 3 + 1 ]; c[ i * 3 + 2 ] = colour[ k * 3 + 2 ];
 
 		}
 
 	}
 
-	return out;
+}
+
+// ... and each triangle's face normal (three.js's derivative normal) for
+// its three corners, from the unshared positions p.
+function faceNormals( f, p, n ) {
+
+	for ( let i = 0; i + 2 < n; i += 3 ) {
+
+		const ax = p[ i * 3 ], ay = p[ i * 3 + 1 ], az = p[ i * 3 + 2 ];
+		const ux = p[ i * 3 + 3 ] - ax, uy = p[ i * 3 + 4 ] - ay, uz = p[ i * 3 + 5 ] - az;
+		const vx = p[ i * 3 + 6 ] - ax, vy = p[ i * 3 + 7 ] - ay, vz = p[ i * 3 + 8 ] - az;
+		let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+		const len = Math.hypot( nx, ny, nz ) || 1;
+		nx /= len; ny /= len; nz /= len;
+		for ( let j = 0; j < 3; j ++ ) {
+
+			f[ ( i + j ) * 3 ] = nx; f[ ( i + j ) * 3 + 1 ] = ny; f[ ( i + j ) * 3 + 2 ] = nz;
+
+		}
+
+	}
 
 }
 
