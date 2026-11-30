@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// thrae.js's AeRenderer.js addScaled(out, from, w, n): out[i] += from[i] * w
+// for i < n, each sum rounded to float32 where it is stored, as the
+// JavaScript's Float32Array store does. Declines (writing nothing) unless n
+// is a whole number within both arrays and the two do not overlap.
+// io: arrays 0 out (writable), 1 from; numbers 0 w, 1 n.
+import io
+
+whole_(x: float) -> int {
+    if x != x || x < 0.0 || x > 1.0e15 { return 0 }
+    long w = x as long
+    if (w as float) == x { return 1 }
+    return 0
+}
+
+add_scaled(h: io.Io) -> int {
+    cnt = io.num(h, 1)
+    if !(cnt > 0.0) { return 0 }
+    if whole_(cnt) == 0 || cnt > (io.len(h, 0) as float) || cnt > (io.len(h, 1) as float) { return 1 }
+    if io.overlap(h, 0, 1) == 1 { return 1 }
+    w = io.num(h, 0)
+    long m = cnt as long
+    long i = 0
+    while i < m {
+        io.set_f32(h, 0, i, io.f32(h, 0, i) + io.f32(h, 1, i) * w)
+        i = i + 1
+    }
+    return 0
+}

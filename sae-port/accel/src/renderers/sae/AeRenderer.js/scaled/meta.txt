@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: AeRenderer.js scaled(out, from, k, n), out[i] = from[i] * k.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module src/renderers/sae/AeRenderer.js
+function scaled
+hash fccb0f6cf4d06fc5d09ba723ab9573d5a8e80bad789b7c3d16e400d4e1ec7363
+shell shell.js
+kernel scaled
+kspec scaled params out from k n
+kspec scaled ta:f32w out
+kspec scaled ta:f32 from
+kspec scaled num k
+kspec scaled num n
+# Admitted on: sae-port/accel/test.js (729 lines identical routed, marked
+# unrouted, and unmarked; on the Mac, the N100 and ae-x64), and the horse:
+# 300 frames' batches byte-identical routed and not on each machine; the
+# whole frame 0.96 -> 0.052 ms (Mac), 2.31 -> 0.163 ms (N100; Node 0.167),
+# 4.26 -> 0.31 ms (ae-x64), with the other three routes. 2026-11-30.

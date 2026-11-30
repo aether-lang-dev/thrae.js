@@ -1,0 +1,69 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// thrae.js's AeRenderer.js unshare: item index[i] (or i) of position, uv and
+// colour copied to item i of p, t and c, for i < n. Every index is checked
+// to be inside every array it reads before anything is written, the
+// outputs must not overlap the inputs (or each other), and n must be whole
+// and inside the outputs; otherwise it declines and the loop runs. A float32
+// copied through a double and back is the same float32 (NaN aside: NaN).
+// io: arrays 0 p, 1 t, 2 c (writable), 3 position, 4 uv, 5 colour, 6 index;
+// numbers 0 n, 1 hasc, 2 hasindex.
+import io
+
+whole_(x: float) -> int {
+    if x != x || x < 0.0 || x > 1.0e15 { return 0 }
+    long w = x as long
+    if (w as float) == x { return 1 }
+    return 0
+}
+
+unshare(h: io.Io) -> int {
+    cnt = io.num(h, 0)
+    if !(cnt > 0.0) { return 0 }
+    if whole_(cnt) == 0 { return 1 }
+    long m = cnt as long
+    hasc = io.num(h, 1) == 1.0
+    hasi = io.num(h, 2) == 1.0
+    if m * 3 > io.len(h, 0) || m * 2 > io.len(h, 1) { return 1 }
+    if hasc && m * 3 > io.len(h, 2) { return 1 }
+    if hasi && m > io.len(h, 6) { return 1 }
+    // No output overlapping an input, or another output.
+    o = 0
+    while o < 3 {
+        x = 0
+        while x < 7 {
+            if x != o && (o != 2 || hasc) && io.overlap(h, o, x) == 1 { return 1 }
+            x = x + 1
+        }
+        o = o + 1
+    }
+    long posl = io.len(h, 3)
+    long uvl = io.len(h, 4)
+    long coll = io.len(h, 5)
+    // Every item read is inside its array.
+    long i = 0
+    while i < m {
+        long k = i
+        if hasi { k = io.integer(h, 6, i) }
+        if k * 3 + 2 >= posl || k * 2 + 1 >= uvl { return 1 }
+        if hasc && k * 3 + 2 >= coll { return 1 }
+        i = i + 1
+    }
+    i = 0
+    while i < m {
+        long k = i
+        if hasi { k = io.integer(h, 6, i) }
+        io.set_f32(h, 0, i * 3, io.f32(h, 3, k * 3))
+        io.set_f32(h, 0, i * 3 + 1, io.f32(h, 3, k * 3 + 1))
+        io.set_f32(h, 0, i * 3 + 2, io.f32(h, 3, k * 3 + 2))
+        io.set_f32(h, 1, i * 2, io.f32(h, 4, k * 2))
+        io.set_f32(h, 1, i * 2 + 1, io.f32(h, 4, k * 2 + 1))
+        if hasc {
+            io.set_f32(h, 2, i * 3, io.f32(h, 5, k * 3))
+            io.set_f32(h, 2, i * 3 + 1, io.f32(h, 5, k * 3 + 1))
+            io.set_f32(h, 2, i * 3 + 2, io.f32(h, 5, k * 3 + 2))
+        }
+        i = i + 1
+    }
+    return 0
+}

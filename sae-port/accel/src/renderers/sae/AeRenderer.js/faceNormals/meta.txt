@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: AeRenderer.js faceNormals(f, p, n): each triangle's face normal for its corners.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module src/renderers/sae/AeRenderer.js
+function faceNormals
+hash 40961a4dae51422a4dd981de93feb725e6c4ebbf7e04bb749ac837f2d10a88cf
+shell shell.js
+kernel face_normals
+kspec face_normals params f p n
+kspec face_normals ta:f32w f
+kspec face_normals ta:f32 p
+kspec face_normals num n
+# Admitted on: sae-port/accel/test.js (729 lines identical routed, marked
+# unrouted, and unmarked; on the Mac, the N100 and ae-x64), and the horse:
+# 300 frames' batches byte-identical routed and not on each machine; the
+# whole frame 0.96 -> 0.052 ms (Mac), 2.31 -> 0.163 ms (N100; Node 0.167),
+# 4.26 -> 0.31 ms (ae-x64), with the other three routes. 2026-11-30.
+# Exact by construction, not only by test: it calls the C library's hypot
+# nested as quickjs-ng's Math.hypot does (hypot(hypot(x, y), z)). A kernel
+# using sqrt(x*x + y*y + z*z) instead passed the test: the two lengths
+# differ at most in a double's last bit, which float32 storage hides
+# almost always.

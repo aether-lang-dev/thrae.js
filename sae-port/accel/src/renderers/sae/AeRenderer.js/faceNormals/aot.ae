@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// thrae.js's AeRenderer.js faceNormals: for each whole triangle i, i+1,
+// i+2 of the unshared positions p, the face normal (u x v, divided by its
+// length, or by 1 when that is 0 or NaN) written for its three corners.
+// Exactly as QuickJS computes it: the products and differences in doubles,
+// Math.hypot(x, y, z) as quickjs-ng does it, hypot(hypot(x, y), z) with the
+// C library's hypot (io.hypot: the same one, in the same process), each
+// value rounded to float32 where it is stored.
+// io: arrays 0 f (writable), 1 p; number 0 n.
+import io
+
+whole_(x: float) -> int {
+    if x != x || x < 0.0 || x > 1.0e15 { return 0 }
+    long w = x as long
+    if (w as float) == x { return 1 }
+    return 0
+}
+
+face_normals(h: io.Io) -> int {
+    cnt = io.num(h, 0)
+    if !(cnt > 2.0) { return 0 }
+    if whole_(cnt) == 0 { return 1 }
+    long m = cnt as long
+    // The loop reads p and writes f up to the last whole triangle.
+    long last = (m / 3) * 3
+    if last * 3 > io.len(h, 1) || last * 3 > io.len(h, 0) { return 1 }
+    if io.overlap(h, 0, 1) == 1 { return 1 }
+    long i = 0
+    while i + 2 < m {
+        long o = i * 3
+        ax = io.f32(h, 1, o)
+        ay = io.f32(h, 1, o + 1)
+        az = io.f32(h, 1, o + 2)
+        ux = io.f32(h, 1, o + 3) - ax
+        uy = io.f32(h, 1, o + 4) - ay
+        uz = io.f32(h, 1, o + 5) - az
+        vx = io.f32(h, 1, o + 6) - ax
+        vy = io.f32(h, 1, o + 7) - ay
+        vz = io.f32(h, 1, o + 8) - az
+        nx = uy * vz - uz * vy
+        ny = uz * vx - ux * vz
+        nz = ux * vy - uy * vx
+        len = io.hypot(io.hypot(nx, ny), nz)
+        if len == 0.0 || len != len { len = 1.0 }
+        nx = nx / len
+        ny = ny / len
+        nz = nz / len
+        j = 0
+        while j < 3 {
+            long q = o + j * 3
+            io.set_f32(h, 0, q, nx)
+            io.set_f32(h, 0, q + 1, ny)
+            io.set_f32(h, 0, q + 2, nz)
+            j = j + 1
+        }
+        i = i + 3
+    }
+    return 0
+}

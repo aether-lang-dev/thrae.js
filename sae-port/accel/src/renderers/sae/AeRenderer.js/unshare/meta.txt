@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: AeRenderer.js unshare(p, t, c, position, uv, colour, index, n): a mesh unshared for flat shading.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module src/renderers/sae/AeRenderer.js
+function unshare
+hash be9d1effc5782b4ffc546f172bbcc3acb47582d992e053b9e827506c5f98341a
+shell shell.js
+# refs: an empty Float32Array and Uint32Array, passed for a missing colour or index
+ref new Float32Array( 0 )
+ref new Uint32Array( 0 )
+kernel unshare
+kspec unshare params p t c position uv colour index n hasc hasindex
+kspec unshare ta:f32w p
+kspec unshare ta:f32w t
+kspec unshare ta:f32w c
+kspec unshare ta:f32 position
+kspec unshare ta:f32 uv
+kspec unshare ta:f32 colour
+kspec unshare ta:u8|u16|u32 index
+kspec unshare num n
+kspec unshare num hasc
+kspec unshare num hasindex
+# Admitted on: sae-port/accel/test.js (729 lines identical routed, marked
+# unrouted, and unmarked; on the Mac, the N100 and ae-x64), and the horse:
+# 300 frames' batches byte-identical routed and not on each machine; the
+# whole frame 0.96 -> 0.052 ms (Mac), 2.31 -> 0.163 ms (N100; Node 0.167),
+# 4.26 -> 0.31 ms (ae-x64), with the other three routes. 2026-11-30.
