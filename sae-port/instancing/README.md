@@ -5,23 +5,23 @@
 with the example's texture map, `NeutralToneMapping`, a light blue
 background), each bobbing on its own seed, their matrices rewritten every
 frame, their colours swept by the example's TWEEN every three seconds, the
-camera going round on a `THREE.Timer`. three.js's JS runs unmodified on
-sae's engine; `AeRenderer` sends the instances' matrices and colours as an
-instance set in the frame's one batch, and sae's GPU helper (sae-gfx: ae3d
-in a process of its own) draws them in one instanced draw; `gfx.view`
-shows it.
+camera going round on a `THREE.Timer`, lit by the example's
+`scene.environment` alone (`PMREMGenerator.fromScene(new RoomEnvironment(),
+0.04)`). three.js's JS runs unmodified on sae's engine; `AeRenderer` sends
+the instances' matrices and colours as an instance set in the frame's one
+batch, and the RoomEnvironment's scene once; sae's GPU helper (sae-gfx:
+ae3d in a process of its own) makes three.js's PMREM of that scene and
+draws the boxes lit by it in one instanced draw; `gfx.view` shows it.
 
-This is the first of three steps: instanced drawing. The example's
-`scene.environment` (`PMREMGenerator.fromScene(new RoomEnvironment(),
-0.04)`) is made but not drawn yet (the environment map step), and the
-page's per-frame JavaScript is the baseline for the accelerators step
-(`sae-accelerators`).
+Three steps: instanced drawing, the environment map, and the accelerators
+(`sae-accelerators`), for which the page's per-frame JavaScript is the
+baseline.
 
 ## Screenshots
 
 ![instancing in sae's window](screenshots/sae-window.png)
 
-*The page in sae's window, the reference pose (3 s into the example's clock, the colour sweep half way from cyan to yellow); the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-12-01.*
+*The page in sae's window, the reference pose (3 s into the example's clock, the colour sweep half way from cyan to yellow), lit by the example's RoomEnvironment; the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-12-01.*
 
 | sae (ae3d, through the GPU helper) | three.js's WebGLRenderer |
 |---|---|
@@ -53,16 +53,27 @@ What it took:
   helper was taken for hung ("did not draw frame 15 within 3000 ms"). Each
   tick now waits up to 25 ms for the helper to take what is queued
   (`gfx.flush`).
-- **`AePMREMGenerator`** (`src/renderers/sae/AePMREMGenerator.js`, the
-  bundle's `PMREMGenerator`): keeps three.js's PMREMGenerator's shape and
-  draws nothing, so the example's code runs as written. Its texture is
-  marked `isAePMREM` with what it was made from: the hook for the
-  environment map step. `AeRenderer` says once that `scene.environment` is
-  not drawn yet.
+- **The environment** (ae3d.batch version 6): `AePMREMGenerator`
+  (`src/renderers/sae/AePMREMGenerator.js`, the bundle's
+  `PMREMGenerator`) keeps three.js's PMREMGenerator's shape, so the
+  example's code runs as written; its texture keeps the scene it was made
+  from, the blur, near and far. `AeRenderer` sends that scene once, in the
+  first frame's batch: the RoomEnvironment's point light and its draws (the
+  room seen from inside, its six boxes as an instance set, its six light
+  panels, each emissive Lambert). The GPU helper makes three.js's PMREM of
+  it as three.js's PMREMGenerator does, in quoted passes of ae3d's own: the
+  scene drawn into a cube of six 256-texel faces (half floats, linear),
+  blurred twice by the spherical Gaussian of sigma 0.04, mipmapped, then
+  its six levels filtered (the sharp ones by 256 GGX samples a texel, the
+  last three integrated over the 16-texel level). Each box's standard
+  material takes its irradiance and its radiance (roughness 1: both from
+  the last level, 8 texels a face) as three.js's lights_fragment_maps
+  does. The cube is kept in a 2D texture and read as OpenGL reads a cube,
+  seamlessly; across a corner it reads one face's texel where OpenGL
+  averages three. Making it is the helper's one long piece of work (below);
+  sae allows a batch carrying one that time (docs/gpu-pages.md).
 
-Differences from the example, each said in `page/index.ts`: two stand-in
-lights (a `HemisphereLight` and a `DirectionalLight`) light the boxes until
-the environment map is drawn (without them the boxes would be black); the
+Differences from the example, each said in `page/index.ts`: the
 seeds and base colours come from a seeded generator so `reference/ref.html`
 can make the same boxes; no `timer.connect(document)` (a sae page has no
 document); the reference pose takes the first frame's `camera.up` (the
@@ -124,9 +135,12 @@ sets the frame rate.
 `spec_instancing.ae`, on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under
 Xvfb, an 800x600 window: a 776x410 view under the buttons):
 
-- one draw of one set of 10,000 instances, the two stand-in lights and the
-  map, each frame's batch 760,780 bytes (640,780 while no sweep runs: the
-  matrices alone), no error from the helper;
+- one draw of one set of 10,000 instances, no light but the environment,
+  and the map, each frame's batch 760,480 bytes (640,480 while no sweep
+  runs: the matrices alone), no error from the helper; the environment
+  sent once with the first frame and made by the helper in 2.9 to 3.6 s
+  (Mesa's llvmpipe, a CPU: three of them, one for each view size the
+  window gave the page);
 - the page's JavaScript timed a frame (above);
 - the picture moves as the boxes bob and the camera goes round; Pause and
   Resume (each greyed out while the other applies) stop it where it is and
@@ -135,23 +149,37 @@ Xvfb, an 800x600 window: a 776x410 view under the buttons):
   every pixel of that pose is held to three.js's own `WebGLRenderer`'s
   picture of it (`reference/three-776x410.png`, from `reference/ref.html`
   in a headless Chromium on cachyos, without antialiasing, its
-  `scene.environment` null and the same stand-in lights, as the page draws
-  it) by `reference/check.py`; so are the boxes' pixels on their own (where
+  `scene.environment` three.js's own PMREM of the RoomEnvironment) by
+  `reference/check.py`; so are the boxes' pixels on their own (where
   three.js's picture differs from its picture of the same view without
   them, `reference/three-776x410-flat.png`):
 
 ```
-776x410, every pixel: within 6/255 99.73% (at least 97%); median 1/255 (at most 2); 99th 4/255, worst 210/255
-  the boxes, 273262 pixels: within 6/255 99.69% (at least 97%); median 1/255 (at most 2); 99th 4/255, worst 210/255
+776x410, every pixel: within 6/255 99.72% (at least 97%); median 1/255 (at most 2); 99th 4/255, worst 235/255
+  the boxes, 273262 pixels: within 6/255 99.68% (at least 97%); median 1/255 (at most 2); 99th 5/255, worst 235/255
 ```
 
 The pixels that differ most are on the boxes' edges, where two rasterisers
-round a triangle's edge differently. The earlier pages hold as before on version 5
-(the same run, ae-x64): cube, crate (99.56%), horse (99.69%), spotlight
-(99.88%), hemisphere (99.96%) and pointlight (99.96%), and sae's
+round a triangle's edge differently. The environment itself, read along
+the six axes (its last level, the irradiance a box face takes), is
+three.js's to 0.02%, but for one row of one light panel: the +x panel's
+top edge falls 0.014 of a texel past a texel's centre in its cube face,
+and Chromium's SwiftShader, which draws the reference, covers that row
+(its vertices on a coarser subpixel grid) where llvmpipe does not, so
+three.js's environment is 1% brighter along +x and 0.26% elsewhere. The
+boxes come out a little darker than three.js's (about 1/255 in red and
+green, 0.8 in blue), as they did under phase 1's stand-in lights (1, 0.9
+and 0.1): most of it is not the environment's. On the way, half-float
+targets on llvmpipe (which rounds a colour written to one toward zero)
+left the environment 0.24% dark and the boxes' median at 2/255; ae3d
+keeps the cube and its levels in full floats.
+
+The earlier pages hold on version 6 (the same build, ae-x64): cube, crate
+(99.56%), horse (99.69%), spotlight (99.88%), hemisphere (99.96%) and
+pointlight (99.96%), the cube's and crate's specs now expecting batches 52
+bytes longer (version 6's 13 words of environments, none); sae's
 `spec_nav` (51) and `spec_gfx_service` (3); ae3d's `tests/test_batch` and
-`tests/test_canvas` pass. The environment map step will make
-the reference again with the environment.
+`tests/test_canvas` pass.
 
 ```sh
 ESBUILD=/path/to/esbuild sae-port/instancing/build.sh

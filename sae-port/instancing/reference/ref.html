@@ -6,9 +6,9 @@
   its 10,000 boxes made from the same seeded numbers as the page's, the frame
   at TIME seconds on its clock with the colour sweep SWEEP of the way from
   cyan to yellow, at ?w=&h= pixels, without antialiasing (ae3d's canvas has
-  none yet). Like the page, its scene.environment is null (AeRenderer does
-  not draw environment maps yet) and the page's stand-in lights light it.
-  It is drawn twice, with the boxes and without them (the background alone),
+  none yet). Its scene.environment is the example's, three.js's own
+  PMREMGenerator.fromScene of a RoomEnvironment, and it has no other light,
+  as the example has none. It is drawn twice, with the boxes and without them (the background alone),
   so check.py can find the boxes' pixels; both canvases' PNGs go into the
   page as text, for make_ref.sh to read with the browser's dump-dom. MIT.
 -->
@@ -22,6 +22,7 @@
 <body>
 	<script type="module">
 		import * as THREE from 'three';
+		import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 		const q = new URLSearchParams( location.search );
 		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 410 );
@@ -64,11 +65,8 @@
 
 		const scene = new THREE.Scene();
 		scene.background = new THREE.Color( 0xadd8e6 );
-		scene.environment = null;
-		scene.add( new THREE.HemisphereLight( 0xffffff, 0x666666, 2.5 ) );
-		const sun = new THREE.DirectionalLight( 0xffffff, 1.5 );
-		sun.position.set( 5, 10, 7.5 );
-		scene.add( sun );
+		const pmremGenerator = new THREE.PMREMGenerator( renderer );
+		scene.environment = pmremGenerator.fromScene( new RoomEnvironment(), 0.04 ).texture;
 
 		const texture = await new THREE.TextureLoader().loadAsync( '../page/textures/edge3.jpg' );
 		texture.colorSpace = THREE.SRGBColorSpace;

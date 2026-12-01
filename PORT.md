@@ -115,14 +115,28 @@ Why this shape:
    in one instanced draw. The page's JavaScript is the cost: the example's
    loop over 10,000 instances on QuickJS is the baseline the accelerators
    (`sae-accelerators`) are measured against (README). Its
-   `scene.environment` (PMREMGenerator of a RoomEnvironment) is made by a
-   stand-in that draws nothing (`AePMREMGenerator`) and is not drawn yet;
-   two stand-in lights light the boxes till it is.
+   `scene.environment` was drawn from step 9; till then two stand-in
+   lights lit the boxes.
+
+9. Environment maps (2026-12-01, `sae-port/instancing/`): the dynamic
+   instancing example's `scene.environment`,
+   `PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)`, its only light.
+   `AePMREMGenerator` keeps the scene it was made from; `AeRenderer` sends
+   that scene once (its lights and draws, the blur, near and far), and
+   ae3d makes three.js's PMREM of it in the GPU helper as three.js's
+   PMREMGenerator does: the scene drawn into a cube, blurred, mipmapped,
+   then filtered by GGX and integrated level by level, each pass a quoted
+   shader of ae3d's (ae3d.batch version 6, aether-lang-dev/ae3d#1219). The standard, Lambert and Phong
+   materials take its irradiance, and the standard its radiance, through
+   `scene.environmentIntensity` and `environmentRotation`, as three.js's
+   lights_fragment_maps does. The stand-in lights are gone; the reference
+   pose is held to `WebGLRenderer`'s picture with the environment (README).
 
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
-decision, and ae3d's motion code is Nic's); environment maps (PMREM:
-`webgl_instancing_dynamic`'s RoomEnvironment), the standard material's
-texture maps (`webgl_loader_gltf`); a general answer for `ShaderMaterial`
-(the sky's mark is one shader's copy).
+decision, and ae3d's motion code is Nic's); environment maps from a
+texture (`fromEquirectangular`, `fromCubemap`, a material's own `envMap`,
+a PMREM as the background), the standard material's texture maps
+(`webgl_loader_gltf`); a general answer for `ShaderMaterial` (the sky's
+mark is one shader's copy).
 A mesh's vertex colours still ride in ae3d's
 vertex's uv, so a mesh with both colours and a map draws the map alone.

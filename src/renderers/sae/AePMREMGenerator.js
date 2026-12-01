@@ -1,5 +1,4 @@
-// AePMREMGenerator: three.js's PMREMGenerator as a page on sae calls it,
-// standing in until AeRenderer draws environment maps.
+// AePMREMGenerator: three.js's PMREMGenerator as a page on sae calls it.
 //
 // three.js's PMREMGenerator draws a scene (or a texture) into a cube render
 // target through WebGLRenderer and blurs it into a prefiltered, mipmapped
@@ -7,12 +6,14 @@
 // shape so an example's code runs as it is written: fromScene,
 // fromEquirectangular and fromCubemap each return a render target whose
 // texture stands for the map (its `aeSource` says what it was made from,
-// and its `aeSigma` the blur), and draw nothing. AeRenderer warns once that
-// scene.environment is not drawn yet and lights the scene without it.
+// and its `aeSigma` the blur), and draw nothing here.
 //
-// The hook for drawing it: a texture marked `isAePMREM`, with its source
-// scene or texture, which AeRenderer can hand to ae3d to filter (the
-// environment map phase of sae-port/instancing, PORT.md).
+// A texture from fromScene, set as scene.environment, is made by ae3d:
+// AeRenderer sends its source scene's lights and draws once, with its
+// sigma, near, far and options (size, position), and ae3d draws the scene
+// into a cube and filters it into the PMREM as three.js's PMREMGenerator
+// does (ae3d.batch version 6). fromEquirectangular and fromCubemap are not
+// made yet: AeRenderer says so once and lights the scene without them.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 

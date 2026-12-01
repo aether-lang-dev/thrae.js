@@ -2,8 +2,9 @@
 // 10,000 boxes of one InstancedMesh, their matrices rewritten every frame
 // and their colours swept by a TWEEN, sent as an instance set in the
 // frame's one batch and drawn by the GPU helper in one instanced draw.
-// Held to: the batches (one draw of one set of 10,000 instances, the two
-// stand-in lights, the texture map, no error), the page's JavaScript timed
+// Held to: the batches (one draw of one set of 10,000 instances, no light
+// but the environment, which the helper made of the example's
+// RoomEnvironment, the texture map, no error), the page's JavaScript timed
 // a frame ("instancing js", printed), the picture moving, Pause and Resume
 // (each greyed out while the other applies), and a reference pose whose
 // every pixel is held to three.js's own WebGLRenderer's picture of it
@@ -39,8 +40,8 @@ main() {
             frame = b.console_after("instancing frame 120: ", 1)
             println("  ${frame}")
             spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
-            spec.assert_true(string.contains(frame, "draws 1, sets 1, instances 10000, lights 2, textures 1,") == 1,
-                "one draw of one set of 10,000 instances, the two stand-in lights, the box's map")
+            spec.assert_true(string.contains(frame, "draws 1, sets 1, instances 10000, environments 1, lights 0, textures 1,") == 1,
+                "one draw of one set of 10,000 instances, the environment and no other light, the box's map")
             spec.assert_true(b.wait_for_console_secs("instancing js: ", 60), "the page's JavaScript timed")
             js = b.console_after("instancing js: ", b.console_count("instancing js: "))
             println("  instancing js: ${js}")
@@ -79,7 +80,7 @@ main() {
             line = b.console_after("instancing pose time 3 sweep 0.5 at ", 1)
             pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
             println("  pose: ${line}")
-            spec.assert_true(string.contains(line, " shown: 1 draws, 10000 instances, 2 lights, 1 textures") == 1, "one draw of 10,000 instances, two lights, one texture")
+            spec.assert_true(string.contains(line, " shown: 1 draws, 10000 instances, 0 lights, 1 textures") == 1, "one draw of 10,000 instances, no light but the environment, one texture")
             spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
             spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
             grid = b.vg_grid(pw, ph, 1)

@@ -3,8 +3,8 @@
 // textures and its Timer, no renderer), the AeRenderer, AeTextureLoader as
 // TextureLoader (sae has no <img>: it fetches the file and AeRenderer sends
 // its bytes), AePMREMGenerator as PMREMGenerator (it keeps
-// PMREMGenerator's shape and draws nothing: sae has no WebGL to filter an
-// environment with, and AeRenderer does not draw scene.environment yet), and
+// PMREMGenerator's shape and draws nothing itself: AeRenderer sends the
+// scene it was made from and ae3d makes its PMREM in the GPU helper), and
 // the example's addons as upstream ships them: RoomEnvironment and TWEEN
 // (examples/jsm/libs/tween.module.js). build.sh bundles it into one ES
 // module.

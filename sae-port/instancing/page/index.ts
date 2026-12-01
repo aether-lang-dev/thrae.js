@@ -10,14 +10,13 @@
 // thing; where it differs it says so.
 // ./three-sae.js is sae-port/instancing/build.sh's bundle. MIT.
 //
+// The example's light is its scene.environment alone
+// (PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)): PMREMGenerator is
+// AePMREMGenerator (three-sae.js), and AeRenderer sends the RoomEnvironment
+// scene once, for ae3d to make three.js's PMREM of it in the GPU helper
+// and light the boxes by.
+//
 // Differences from the example:
-// - scene.environment is made as the example makes it
-//   (PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)), but
-//   PMREMGenerator is AePMREMGenerator (three-sae.js), which draws nothing,
-//   and AeRenderer does not draw an environment map yet (it says so once).
-//   Until it does, a HemisphereLight and a DirectionalLight (STAND_IN) stand
-//   in for the room's light, so the boxes' map and colours show; without
-//   them the boxes would be black. The environment map phase removes them.
 // - The seeds and the boxes' base colours come from a seeded generator
 //   (mulberry32), not Math.random, so reference/ref.html can make the same
 //   boxes for WebGLRenderer's picture of the reference pose.
@@ -41,9 +40,6 @@ import * as THREE from "./three-sae.js";
 
 const { text, set_text, set_enabled, btn, hstack } = ui;
 const { TWEEN, RoomEnvironment } = THREE;
-
-// The environment's stand-in lights, till AeRenderer draws scene.environment.
-const STAND_IN = true;
 
 // What the window keeps for sae's chrome and the buttons.
 const KEEP_W = 24, KEEP_H = 190;
@@ -111,13 +107,6 @@ function init() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xadd8e6);
   scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-
-  if (STAND_IN) {
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(5, 10, 7.5);
-    scene.add(sun);
-  }
 
   timer = new THREE.Timer();
 
@@ -329,7 +318,7 @@ function render() {
   frames++;
   if (frames % 60 === 0) {
     const s = gfx.stats(renderer.handle);
-    print(`instancing frame ${s.frame}: meshes ${s.meshes}, draws ${s.draws}, sets ${s.sets}, instances ${s.instances}, lights ${renderer.info.lights}, textures ${renderer.info.textures}, ${s.bytes} bytes, pictures ${s.pictures}, drawn in ${s.draw_ms} ms${s.error ? "; " + s.error : ""}`);
+    print(`instancing frame ${s.frame}: meshes ${s.meshes}, draws ${s.draws}, sets ${s.sets}, instances ${s.instances}, environments ${s.environments}, lights ${renderer.info.lights}, textures ${renderer.info.textures}, ${s.bytes} bytes, pictures ${s.pictures}, drawn in ${s.draw_ms} ms${s.error ? "; " + s.error : ""}`);
   }
 
 }
