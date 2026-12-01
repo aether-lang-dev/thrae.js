@@ -5,19 +5,22 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 3 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 4 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
 // roughness, metalness, emissive, opacity, vertex colours and colour map),
 // MeshLambertMaterial (its colour, emissive, opacity, vertex colours and
-// colour map) or MeshBasicMaterial (its colour, opacity, vertex colours and
-// colour map, wireframe too), front, back or both sides, indexed or not, and
-// LineSegments, Line and LineLoop with LineBasicMaterial; lit by
-// AmbientLights, a HemisphereLight, up to four DirectionalLights and two
-// SpotLights (a SpotLight's map projected), as three.js's lights light them
-// (ae3d.batchmaterials), with PCFShadowMap shadows from two of them when
-// shadowMap.enabled, NeutralToneMapping and a linear Fog. Things
+// colour map), MeshPhongMaterial (the Lambert's, with its specular and
+// shininess) or MeshBasicMaterial (its colour, opacity, vertex colours and
+// colour map, wireframe too), any of the four with an alpha map and an
+// alphaTest (shadows cut by them too), front, back or both sides, indexed
+// or not, and LineSegments, Line and LineLoop with LineBasicMaterial; lit by
+// AmbientLights, a HemisphereLight, up to four DirectionalLights, two
+// SpotLights (a SpotLight's map projected) and two PointLights, as
+// three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
+// shadows from two of them when shadowMap.enabled (a PointLight's on all
+// six faces of its cube), NeutralToneMapping and a linear Fog. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -33,7 +36,9 @@
 // A colour map is sent as its image file's bytes (AeTextureLoader's
 // texture.image.aeBytes), once and again when its version changes, and the
 // GPU helper decodes it; the map's uv matrix (its offset, repeat, rotation
-// and centre) goes with each draw. A mesh's vertex colours and a map are not
+// and centre) goes with each draw. A DataTexture of RGBA bytes (a page has
+// no canvas to draw a CanvasTexture on) is sent as those bytes in an
+// uncompressed TGA made here. A map magnified by NearestFilter is read so. A mesh's vertex colours and a map are not
 // drawn together yet (ae3d's vertex carries the one in the other's place).
 //
 // A ShaderMaterial is drawn only where ae3d has a copy of its shaders,
@@ -50,20 +55,22 @@
 import { Color } from '../../math/Color.js';
 import { Vector3 } from '../../math/Vector3.js';
 import { Matrix4 } from '../../math/Matrix4.js';
-import { DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, PCFShadowMap, LinearFilter, NearestFilter } from '../../constants.js';
+import { DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, PCFShadowMap, LinearFilter, NearestFilter, RGBAFormat, UnsignedByteType } from '../../constants.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 3;
+const VERSION = 4;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 35;
+const DRAW_WORDS = 46;
 const MATERIAL_NORMAL = 1;
 const MATERIAL_STANDARD = 2;
 const MATERIAL_BASIC = 3;
 const MATERIAL_LAMBERT = 4;
 const MATERIAL_SKY = 5; // ae3d's copy of webgl_lights_hemisphere's sky ShaderMaterial
+const MATERIAL_PHONG = 6;
 const TEXTURE_SRGB = 1;
 const TEXTURE_LINEAR = 2;
+const TEXTURE_NEAREST = 4;
 const FLAG_DOUBLE_SIDE = 1;
 const FLAG_MESH_COLOURS = 2;
 const FLAG_BACK_SIDE = 4;
@@ -77,8 +84,10 @@ const LIGHT_AMBIENT = 1;
 const LIGHT_DIRECTIONAL = 2;
 const LIGHT_HEMISPHERE = 3;
 const LIGHT_SPOT = 4;
+const LIGHT_POINT = 5;
 const MAX_DIRECTIONAL = 4;
 const MAX_SPOT = 2;
+const MAX_POINT = 2;
 const MAX_SLOTS = 2;
 const _vp = new Matrix4();
 const DERIVED_IDS = 0x40000000; // a mesh made here from a geometry (morphed or unshared): one an object
@@ -184,7 +193,7 @@ class AeRenderer {
 		const textures = []; // { id, texture } to send
 		const lights = [];
 		const seenDerived = new Set();
-		let directional = 0, spots = 0, hemispheres = 0, slots = 0;
+		let directional = 0, spots = 0, points = 0, hemispheres = 0, slots = 0;
 		const shadows = this.shadowMap.enabled === true;
 		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
 		scene.traverseVisible( ( object ) => {
@@ -196,13 +205,15 @@ class AeRenderer {
 
 			}
 
-			if ( object.isDirectionalLight || object.isSpotLight || object.isHemisphereLight ) {
+			if ( object.isDirectionalLight || object.isSpotLight || object.isHemisphereLight || object.isPointLight ) {
 
 				if ( object.isDirectionalLight && directional === MAX_DIRECTIONAL ) return this._warn( 'a fifth DirectionalLight' );
 				if ( object.isSpotLight && spots === MAX_SPOT ) return this._warn( 'a third SpotLight' );
+				if ( object.isPointLight && points === MAX_POINT ) return this._warn( 'a third PointLight' );
 				if ( object.isHemisphereLight && hemispheres === 1 ) return this._warn( 'a second HemisphereLight' );
 				if ( object.isDirectionalLight ) directional ++;
 				if ( object.isSpotLight ) spots ++;
+				if ( object.isPointLight ) points ++;
 				if ( object.isHemisphereLight ) hemispheres ++;
 				const entry = { light: object, shadow: false, map: 0 };
 				const casts = shadows && object.castShadow === true && ! object.isHemisphereLight;
@@ -229,7 +240,25 @@ class AeRenderer {
 
 						}
 
-						object.shadow.updateMatrices( object );
+						if ( object.isPointLight ) {
+
+							// Its cube's cameras are made by ae3d from its position,
+							// near and far; the far is its distance, as WebGLShadowMap
+							// sets it each frame.
+							const camera = object.shadow.camera;
+							const far = object.distance || camera.far;
+							if ( far !== camera.far ) {
+
+								camera.far = far;
+								camera.updateProjectionMatrix();
+
+							}
+
+						} else {
+
+							object.shadow.updateMatrices( object );
+
+						}
 
 					}
 
@@ -253,20 +282,21 @@ class AeRenderer {
 			const one = ! Array.isArray( material );
 			const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
 			const lambert = one && material.isMeshLambertMaterial === true;
+			const phong = one && material.isMeshPhongMaterial === true;
 			const basic = one && ( material.isMeshBasicMaterial === true || ( lines && material.isLineBasicMaterial === true ) );
 			// The sky: a ShaderMaterial the page marks as webgl_lights_hemisphere's
 			// (userData.aeShader 'sky'), with that sky's four uniforms.
 			const un = one && material.isShaderMaterial === true ? material.uniforms : null;
 			const sky = un !== null && material.userData.aeShader === 'sky' && un.topColor !== undefined &&
 				un.bottomColor !== undefined && un.offset !== undefined && un.exponent !== undefined;
-			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! basic && ! sky ) || ( lines && ! basic ) || object.isInstancedMesh || object.isSkinnedMesh || object.isPoints ) {
+			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! phong && ! basic && ! sky ) || ( lines && ! basic ) || object.isInstancedMesh || object.isSkinnedMesh || object.isPoints ) {
 
 				this._warn( object.type + ' with ' + ( Array.isArray( material ) ? 'several materials' : material.type ) );
 				return;
 
 			}
 
-			const kind = sky ? MATERIAL_SKY : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
+			const kind = sky ? MATERIAL_SKY : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : phong ? MATERIAL_PHONG : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
 			if ( kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ) this._mapsWarned( material );
 
 			const geometry = object.geometry;
@@ -279,14 +309,15 @@ class AeRenderer {
 			if ( ! lines && material.wireframe === true && ! basic ) this._warn( material.type + ' wireframe' );
 			let coloured = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY && material.vertexColors === true && geometry.attributes.color !== undefined;
 			const map = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ? this._map( material.map, textures ) : 0;
-			if ( map !== 0 && coloured ) {
+			const alphaMap = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ? this._map( material.alphaMap, textures ) : 0;
+			if ( ( map !== 0 || alphaMap !== 0 ) && coloured ) {
 
-				this._warn( 'vertex colours with a map (the map is drawn)' );
+				this._warn( 'vertex colours with a map or an alpha map (the map is drawn)' );
 				coloured = false;
 
 			}
 			const morphed = geometry.morphAttributes.position !== undefined && object.morphTargetInfluences !== undefined;
-			const flat = ( standard || lambert ) && material.flatShading === true;
+			const flat = ( standard || lambert || phong ) && material.flatShading === true;
 			let id;
 			let versions = this._versions( geometry ) + ( coloured ? ':c' : '' ) + ( shape ? ':' + shape : '' );
 			if ( morphed || flat || shape ) {
@@ -319,7 +350,7 @@ class AeRenderer {
 
 			}
 
-			draws.push( { id, object, material, kind, coloured, map, lines: shape !== '' } );
+			draws.push( { id, object, material, kind, coloured, map, alphaMap, lines: shape !== '' } );
 
 		} );
 
@@ -372,15 +403,15 @@ class AeRenderer {
 	_map( texture, textures ) {
 
 		if ( ! texture ) return 0;
-		const bytes = texture.image && texture.image.aeBytes;
+		const bytes = this._bytes( texture );
 		if ( ! bytes ) {
 
-			if ( texture.image ) this._warn( 'a map without its file\'s bytes (load it with AeTextureLoader)' );
+			if ( texture.image ) this._warn( 'a map without its file\'s bytes (load it with AeTextureLoader, or make it a DataTexture of RGBA bytes)' );
 			return 0;
 
 		}
 
-		if ( texture.flipY === false ) this._warn( 'a map with flipY false' );
+		if ( texture.flipY === false && ! texture.isDataTexture ) this._warn( 'a map with flipY false' );
 		const id = texture.id + 1;
 		const sent = this._textures.get( id );
 		if ( sent !== texture.version ) {
@@ -395,6 +426,37 @@ class AeRenderer {
 
 		if ( texture.matrixAutoUpdate === true ) texture.updateMatrix();
 		return id;
+
+	}
+
+	// A texture's image file: AeTextureLoader's bytes, or for a DataTexture
+	// of RGBA bytes a TGA of them, made once a version. Its rows go bottom
+	// first, so its first row is read at v = 0, as a DataTexture's is
+	// (flipY false).
+	_bytes( texture ) {
+
+		const image = texture.image;
+		if ( ! image ) return null;
+		if ( image.aeBytes ) return image.aeBytes;
+		if ( ! texture.isDataTexture || ! image.data || texture.format !== RGBAFormat || texture.type !== UnsignedByteType ) return null;
+		if ( texture.flipY === true ) this._warn( 'a DataTexture with flipY true' );
+		if ( texture._aeTga && texture._aeTga.version === texture.version ) return texture._aeTga.bytes;
+		const w = image.width, h = image.height, data = image.data;
+		const out = new Uint8Array( 18 + w * h * 4 );
+		out[ 2 ] = 2; // uncompressed true colour
+		out[ 12 ] = w & 255; out[ 13 ] = w >> 8; out[ 14 ] = h & 255; out[ 15 ] = h >> 8;
+		out[ 16 ] = 32; out[ 17 ] = 8; // 32 bits, 8 of them alpha, bottom row first
+		for ( let i = 0; i < w * h; i ++ ) {
+
+			out[ 18 + i * 4 ] = data[ i * 4 + 2 ];
+			out[ 18 + i * 4 + 1 ] = data[ i * 4 + 1 ];
+			out[ 18 + i * 4 + 2 ] = data[ i * 4 ];
+			out[ 18 + i * 4 + 3 ] = data[ i * 4 + 3 ];
+
+		}
+
+		texture._aeTga = { version: texture.version, bytes: out };
+		return out;
 
 	}
 
@@ -417,7 +479,7 @@ class AeRenderer {
 
 	_mapsWarned( material ) {
 
-		for ( const map of [ 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'lightMap', 'bumpMap', 'displacementMap', 'alphaMap', 'envMap' ] ) {
+		for ( const map of [ 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'lightMap', 'bumpMap', 'displacementMap', 'specularMap', 'envMap' ] ) {
 
 			if ( material[ map ] ) this._warn( material.type + "'s " + map );
 
@@ -502,11 +564,11 @@ class AeRenderer {
 
 	}
 
-	// One batch, ae3d.batch's layout version 3, all 32-bit little-endian words.
+	// One batch, ae3d.batch's layout version 4, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, draws, background, fog ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
-		for ( const t of textures ) words += 3 + ( ( t.texture.image.aeBytes.length + 3 ) >> 2 );
+		for ( const t of textures ) words += 3 + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
@@ -557,6 +619,14 @@ class AeRenderer {
 				f[ at + 4 ] = _to.x; f[ at + 5 ] = _to.y; f[ at + 6 ] = _to.z;
 				f[ at + 7 ] = _from.x; f[ at + 8 ] = _from.y; f[ at + 9 ] = _from.z;
 
+			} else if ( light.isPointLight ) {
+
+				_from.setFromMatrixPosition( light.matrixWorld );
+				u[ at ] = LIGHT_POINT;
+				f[ at + 7 ] = _from.x; f[ at + 8 ] = _from.y; f[ at + 9 ] = _from.z;
+				f[ at + 13 ] = light.distance;
+				f[ at + 14 ] = light.decay;
+
 			} else if ( light.isHemisphereLight ) {
 
 				// Its sky's direction: its position, as WebGLLights takes it.
@@ -592,11 +662,21 @@ class AeRenderer {
 				f[ at + 21 ] = shadow.normalBias;
 				f[ at + 22 ] = shadow.radius;
 				u[ at + 23 ] = shadow.mapSize.x;
-				u[ at + 24 ] = shadow.mapSize.y;
-				// Its camera's projection times its view (updateMatrices ran
-				// when the scene was walked).
-				_vp.multiplyMatrices( shadow.camera.projectionMatrix, shadow.camera.matrixWorldInverse );
-				f.set( _vp.elements, at + 25 );
+				u[ at + 24 ] = light.isPointLight ? shadow.mapSize.x : shadow.mapSize.y; // a cube's faces are square
+				if ( light.isPointLight ) {
+
+					// Its camera's near and far; ae3d makes its six faces.
+					f[ at + 41 ] = shadow.camera.near;
+					f[ at + 42 ] = shadow.camera.far;
+
+				} else {
+
+					// Its camera's projection times its view (updateMatrices ran
+					// when the scene was walked).
+					_vp.multiplyMatrices( shadow.camera.projectionMatrix, shadow.camera.matrixWorldInverse );
+					f.set( _vp.elements, at + 25 );
+
+				}
 
 			}
 
@@ -607,10 +687,11 @@ class AeRenderer {
 		u[ at ++ ] = textures.length;
 		for ( const t of textures ) {
 
-			const bytes = t.texture.image.aeBytes;
+			const bytes = this._bytes( t.texture );
 			const tx = t.texture;
 			const linear = tx.generateMipmaps === false || tx.minFilter === LinearFilter || tx.minFilter === NearestFilter;
-			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length; u[ at ++ ] = ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 );
+			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length;
+			u[ at ++ ] = ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 );
 			new Uint8Array( buffer, at * 4, bytes.length ).set( bytes );
 			at += ( bytes.length + 3 ) >> 2;
 
@@ -674,12 +755,19 @@ class AeRenderer {
 
 			}
 
-			if ( d.kind === MATERIAL_STANDARD || d.kind === MATERIAL_LAMBERT ) {
+			if ( d.kind === MATERIAL_STANDARD || d.kind === MATERIAL_LAMBERT || d.kind === MATERIAL_PHONG ) {
 
-				f[ at + 23 ] = d.kind === MATERIAL_STANDARD ? material.roughness : 1;
+				// The Phong's shininess in the roughness's place.
+				f[ at + 23 ] = d.kind === MATERIAL_STANDARD ? material.roughness : d.kind === MATERIAL_PHONG ? material.shininess : 1;
 				f[ at + 24 ] = d.kind === MATERIAL_STANDARD ? material.metalness : 0;
 				const e = material.emissiveIntensity;
 				f[ at + 25 ] = material.emissive.r * e; f[ at + 26 ] = material.emissive.g * e; f[ at + 27 ] = material.emissive.b * e;
+
+			}
+
+			if ( d.kind === MATERIAL_PHONG ) {
+
+				f[ at + 35 ] = material.specular.r; f[ at + 36 ] = material.specular.g; f[ at + 37 ] = material.specular.b;
 
 			}
 
@@ -689,6 +777,14 @@ class AeRenderer {
 			const m3 = d.map !== 0 ? material.map.matrix.elements : IDENTITY3;
 			f[ at + 29 ] = m3[ 0 ]; f[ at + 30 ] = m3[ 3 ]; f[ at + 31 ] = m3[ 6 ];
 			f[ at + 32 ] = m3[ 1 ]; f[ at + 33 ] = m3[ 4 ]; f[ at + 34 ] = m3[ 7 ];
+
+			// The alpha map and its own uv matrix (three.js's
+			// alphaMapTransform); the alpha test.
+			u[ at + 38 ] = d.alphaMap;
+			const a3 = d.alphaMap !== 0 ? material.alphaMap.matrix.elements : IDENTITY3;
+			f[ at + 39 ] = a3[ 0 ]; f[ at + 40 ] = a3[ 3 ]; f[ at + 41 ] = a3[ 6 ];
+			f[ at + 42 ] = a3[ 1 ]; f[ at + 43 ] = a3[ 4 ]; f[ at + 44 ] = a3[ 7 ];
+			f[ at + 45 ] = d.kind !== MATERIAL_NORMAL && d.kind !== MATERIAL_SKY ? material.alphaTest : 0;
 
 			at += DRAW_WORDS;
 
