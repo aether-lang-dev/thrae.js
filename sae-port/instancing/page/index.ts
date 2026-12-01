@@ -26,6 +26,11 @@
 //   (timer.reset()).
 // - The modules come from one bundle: TWEEN and RoomEnvironment are
 //   three-sae.js's exports, as upstream ships them.
+// - The instances' loop is a function, moveInstances (instances.js, in the
+//   bundle): the example's loop line for line, its free variables passed
+//   in, so that thrae.js's accelerators (sae-port/accel) can route it
+//   whole, every instance in one native call. Without the routes it is
+//   just the loop.
 // - The view follows the window as the other pages' do, and the renderer is
 //   AeRenderer (no antialias: ae3d's canvas has no multisampling yet).
 // - Each frame's JavaScript is timed with performance.now(): the instances'
@@ -39,7 +44,7 @@
 import * as THREE from "./three-sae.js";
 
 const { text, set_text, set_enabled, btn, hstack } = ui;
-const { TWEEN, RoomEnvironment } = THREE;
+const { TWEEN, RoomEnvironment, moveInstances } = THREE;
 
 // What the window keeps for sae's chrome and the buttons.
 const KEEP_W = 24, KEEP_H = 190;
@@ -253,43 +258,10 @@ function frame(time: number, t0: number) {
 
   camera.up.x = Math.sin(time / 400);
 
-  // animate instance positions and colors
+  // animate instance positions and colors: the example's loop, as
+  // instances.js's moveInstances (thrae.js routes it whole)
 
-  for (let i = 0; i < mesh.count; i++) {
-
-    mesh.getMatrixAt(i, dummy.matrix);
-    dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
-
-    dummy.position.y = Math.abs(Math.sin((time + seeds[i]) * 2 + seeds[i]));
-
-    dummy.updateMatrix();
-
-    mesh.setMatrixAt(i, dummy.matrix);
-
-    // colors
-
-    if (animation.t > 0) {
-
-      const currentColor = colors[currentColorIndex];
-      const nextColor = colors[nextColorIndex];
-
-      const f = dummy.position.length() / maxDistance;
-
-      if (f <= animation.t) {
-
-        color.set(baseColors[i]).multiply(nextColor);
-
-      } else {
-
-        color.set(baseColors[i]).multiply(currentColor);
-
-      }
-
-      mesh.setColorAt(i, color);
-
-    }
-
-  }
+  moveInstances(mesh, dummy, time, seeds, baseColors, color, colors, currentColorIndex, nextColorIndex, animation, maxDistance);
 
   mesh.instanceMatrix.needsUpdate = true;
   if (animation.t > 0) mesh.instanceColor.needsUpdate = true;

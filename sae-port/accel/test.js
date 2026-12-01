@@ -60,3 +60,12 @@ const refuse = {
   "a NaN influence and an undefined one": () => [geometry(10, { kind: 0, uv: true, targets: 3 }), { morphed: true, influences: [NaN, undefined, 0.25] }],
 };
 for (const name of Object.keys(refuse)) { const [g, m] = refuse[name](); mesh(name, g, m); }
+// Math.hypot replaced: faceNormals' kernel declines, and the loop calls it.
+{
+  const hypot = Math.hypot;
+  let n = 0;
+  Math.hypot = function (x, y, z) { n++; return hypot(x, y, z); };
+  mesh("Math.hypot replaced", geometry(10, { kind: 0, uv: true, index: Uint16Array, tris: 4 }), { flat: true });
+  Math.hypot = hypot;
+  print("Math.hypot replaced calls " + n);
+}

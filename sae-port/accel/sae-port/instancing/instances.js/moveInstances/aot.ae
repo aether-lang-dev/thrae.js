@@ -1,0 +1,429 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// The dynamic instancing example's loop (sae-port/instancing/instances.js
+// moveInstances), every instance in one call: what three's own functions do
+// for it, transcribed, in the same operations and the same order
+// (-ffp-contract=off):
+//   getMatrixAt     Matrix4.fromArray: the instance's 16 floats, as doubles
+//   decompose       the position; determinantAffine; a zero one (+0 or -0)
+//                   sets the scale (1, 1, 1) and the identity quaternion,
+//                   else the three column lengths (Vector3.length, the
+//                   first negated for a negative determinant) and _m1, this
+//                   with its columns divided by them, made a quaternion
+//                   (Quaternion.setFromRotationMatrix); either way the
+//                   quaternion's change callback, Object3D's
+//                   onQuaternionChange, sets the rotation
+//                   (Euler.setFromQuaternion: makeRotationFromQuaternion,
+//                   then setFromRotationMatrix in rotation._order)
+//   position.y      Math.abs(Math.sin((time + seeds[i]) * 2 + seeds[i]))
+//   updateMatrix    Matrix4.compose (no pivot)
+//   setMatrixAt     Matrix4.toArray: 16 stores into a Float32Array
+//   while animation.t > 0: f = position.length() / maxDistance; Color.set
+//   of baseColors[i] (setHex: Math.floor, ToInt32's bits, each byte over
+//   255, then ColorManagement's sRGB to the working colour space), times
+//   the next colour (f <= t) or the current one, then setColorAt's 3 stores.
+// Math.* are the C library's, as quickjs-ng's are (fabs, sin, sqrt, asin,
+// atan2, floor, pow). Nothing here can fail part way: every check is made
+// before the first write, and whatever the numbers (NaN, infinities, -0, a
+// zero determinant) the arithmetic is the JavaScript's.
+//
+// io: numbers 0 mesh.count, 1 time, 2 animation.t, 3 maxDistance, 4-6 the
+// current colour's r g b, 7-9 the next colour's, 10 dummy.pivot (0: null),
+// 11 rotation._order (0 XYZ ... 5 XZY), 12 ColorManagement.enabled (0
+// true, 1 false), 13 its working colour space (0 srgb-linear, 1 srgb), 14
+// and 15 the transfer of srgb and of srgb-linear (0 srgb, 1 linear);
+// arrays 0 instanceMatrix.array (f32, written), 1 instanceColor.array (f32,
+// written), 2 seeds and 3 baseColors (copies), 4 dummy.matrix.elements (a
+// copy, stored back), 5 the results: [0] 1 when any instance was moved,
+// [1] 1 when any was recoloured, then what the last instance left:
+// position x y z [2-4], quaternion x y z w [5-8], rotation x y z [9-11],
+// scale x y z [12-14], colour r g b [15-17].
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// InstancedMesh getMatrixAt, setMatrixAt and setColorAt; Matrix4 fromArray,
+// decompose, determinantAffine, copy, compose, makeRotationFromQuaternion
+// and toArray; Vector3 set and length; Quaternion setFromRotationMatrix,
+// identity and set; Object3D's onQuaternionChange and updateMatrix; Euler
+// setFromQuaternion and setFromRotationMatrix; MathUtils clamp; Color set,
+// setHex, multiply and toArray; ColorManagement convert, colorSpaceToWorking,
+// SRGBToLinear and LinearToSRGB; and the example's loop; transcribed.
+import io
+import std.math
+
+// MathUtils.clamp(v, -1, 1): Math.max(-1, Math.min(1, v)); NaN stays.
+clamp1(v: float) -> float {
+    if v != v { return v }
+    if v < -1.0 { return -1.0 }
+    if v > 1.0 { return 1.0 }
+    return v
+}
+
+// The low 32 bits of ToInt32(Math.floor(v)), as setHex's `hex >> n & 255`
+// reads them: 0 for NaN and infinities; else floor(v) modulo 2^32 (exact:
+// the division is by a power of two, and the difference is representable).
+hex_bits(v: float) -> long {
+    if v != v || v - v != 0.0 { return 0 }
+    t = math.floor(v)
+    m = t - math.floor(t / 4294967296.0) * 4294967296.0
+    return m as long
+}
+
+to_linear(c: float) -> float {
+    if c < 0.04045 { return c * 0.0773993808 }
+    return math.pow(c * 0.9478672986 + 0.0521327014, 2.4)
+}
+
+to_srgb(c: float) -> float {
+    if c < 0.0031308 { return c * 12.92 }
+    return 1.055 * (math.pow(c, 0.41666)) - 0.055
+}
+
+// One channel of setHex, then ColorManagement's sRGB to the working space.
+channel(b: long, lin: int, srgb: int) -> float {
+    c = (b as float) / 255.0
+    if lin == 1 { c = to_linear(c) }
+    if srgb == 1 { c = to_srgb(c) }
+    return c
+}
+
+move(h: io.Io) -> int {
+    count = io.num(h, 0)
+    long n = count as long
+    t = io.num(h, 2)
+    recolour = 0
+    if t > 0.0 { recolour = 1 }
+    // Every instance's data is there, or the JavaScript runs.
+    if io.len(h, 0) < n * 16 || io.len(h, 2) < n || io.len(h, 4) < 16 || io.len(h, 5) < 18 { return 1 }
+    if recolour == 1 && (io.len(h, 1) < n * 3 || io.len(h, 3) < n) { return 1 }
+    // The matrices and the colours must not share bytes (the loop writes
+    // one and then reads the next instance's).
+    if io.overlap(h, 0, 1) == 1 { return 1 }
+    if io.num(h, 10) != 0.0 { return 1 }
+    time = io.num(h, 1)
+    maxd = io.num(h, 3)
+    cr = io.num(h, 4)
+    cg = io.num(h, 5)
+    cb = io.num(h, 6)
+    nr = io.num(h, 7)
+    ng = io.num(h, 8)
+    nb = io.num(h, 9)
+    order = io.num(h, 11)
+    // setHex's conversion: none when colour management is off or works in
+    // sRGB; else sRGB's transfer undone, the working space's applied.
+    lin = 0
+    srgb = 0
+    if io.num(h, 12) == 0.0 && io.num(h, 13) == 0.0 {
+        if io.num(h, 14) == 0.0 { lin = 1 }
+        if io.num(h, 15) == 0.0 { srgb = 1 }
+    }
+    px = 0.0
+    py = 0.0
+    pz = 0.0
+    qx = 0.0
+    qy = 0.0
+    qz = 0.0
+    qw = 0.0
+    ex = 0.0
+    ey = 0.0
+    ez = 0.0
+    sx = 0.0
+    sy = 0.0
+    sz = 0.0
+    rr = 0.0
+    rg = 0.0
+    rb = 0.0
+    // dummy.matrix.elements, as the loop leaves it: te
+    e0 = io.f64(h, 4, 0)
+    e1 = io.f64(h, 4, 1)
+    e2 = io.f64(h, 4, 2)
+    e3 = io.f64(h, 4, 3)
+    e4 = io.f64(h, 4, 4)
+    e5 = io.f64(h, 4, 5)
+    e6 = io.f64(h, 4, 6)
+    e7 = io.f64(h, 4, 7)
+    e8 = io.f64(h, 4, 8)
+    e9 = io.f64(h, 4, 9)
+    e10 = io.f64(h, 4, 10)
+    e11 = io.f64(h, 4, 11)
+    e12 = io.f64(h, 4, 12)
+    e13 = io.f64(h, 4, 13)
+    e14 = io.f64(h, 4, 14)
+    e15 = io.f64(h, 4, 15)
+    long i = 0
+    while i < n {
+        long o = i * 16
+        // mesh.getMatrixAt(i, dummy.matrix)
+        e0 = io.f32(h, 0, o)
+        e1 = io.f32(h, 0, o + 1)
+        e2 = io.f32(h, 0, o + 2)
+        e3 = io.f32(h, 0, o + 3)
+        e4 = io.f32(h, 0, o + 4)
+        e5 = io.f32(h, 0, o + 5)
+        e6 = io.f32(h, 0, o + 6)
+        e7 = io.f32(h, 0, o + 7)
+        e8 = io.f32(h, 0, o + 8)
+        e9 = io.f32(h, 0, o + 9)
+        e10 = io.f32(h, 0, o + 10)
+        e11 = io.f32(h, 0, o + 11)
+        e12 = io.f32(h, 0, o + 12)
+        e13 = io.f32(h, 0, o + 13)
+        e14 = io.f32(h, 0, o + 14)
+        e15 = io.f32(h, 0, o + 15)
+        // dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale)
+        px = e12
+        py = e13
+        pz = e14
+        det = e0 * (e5 * e10 - e9 * e6) - e4 * (e1 * e10 - e9 * e2) + e8 * (e1 * e6 - e5 * e2)
+        if det == 0.0 {
+            // scale.set(1, 1, 1); quaternion.identity()
+            sx = 1.0
+            sy = 1.0
+            sz = 1.0
+            qx = 0.0
+            qy = 0.0
+            qz = 0.0
+            qw = 1.0
+        } else {
+            lx = math.sqrt(e0 * e0 + e1 * e1 + e2 * e2)
+            sy = math.sqrt(e4 * e4 + e5 * e5 + e6 * e6)
+            sz = math.sqrt(e8 * e8 + e9 * e9 + e10 * e10)
+            if det < 0.0 { lx = -lx }
+            sx = lx
+            invSX = 1.0 / sx
+            invSY = 1.0 / sy
+            invSZ = 1.0 / sz
+            // _m1: this, each column times 1 / its scale
+            m11 = e0 * invSX
+            m21 = e1 * invSX
+            m31 = e2 * invSX
+            m12 = e4 * invSY
+            m22 = e5 * invSY
+            m32 = e6 * invSY
+            m13 = e8 * invSZ
+            m23 = e9 * invSZ
+            m33 = e10 * invSZ
+            // quaternion.setFromRotationMatrix(_m1)
+            trace = m11 + m22 + m33
+            if trace > 0.0 {
+                s = 0.5 / math.sqrt(trace + 1.0)
+                qw = 0.25 / s
+                qx = (m32 - m23) * s
+                qy = (m13 - m31) * s
+                qz = (m21 - m12) * s
+            } else if m11 > m22 && m11 > m33 {
+                s = 2.0 * math.sqrt(1.0 + m11 - m22 - m33)
+                qw = (m32 - m23) / s
+                qx = 0.25 * s
+                qy = (m12 + m21) / s
+                qz = (m13 + m31) / s
+            } else if m22 > m33 {
+                s = 2.0 * math.sqrt(1.0 + m22 - m11 - m33)
+                qw = (m13 - m31) / s
+                qx = (m12 + m21) / s
+                qy = 0.25 * s
+                qz = (m23 + m32) / s
+            } else {
+                s = 2.0 * math.sqrt(1.0 + m33 - m11 - m22)
+                qw = (m21 - m12) / s
+                qx = (m13 + m31) / s
+                qy = (m23 + m32) / s
+                qz = 0.25 * s
+            }
+        }
+        // The callback: rotation.setFromQuaternion(quaternion, undefined,
+        // false). _matrix.makeRotationFromQuaternion(q) is compose(_zero, q,
+        // _one); then setFromRotationMatrix's angles for this._order.
+        x2 = qx + qx
+        y2 = qy + qy
+        z2 = qz + qz
+        xx = qx * x2
+        xy = qx * y2
+        xz = qx * z2
+        yy = qy * y2
+        yz = qy * z2
+        zz = qz * z2
+        wx = qw * x2
+        wy = qw * y2
+        wz = qw * z2
+        r11 = (1.0 - (yy + zz)) * 1.0
+        r21 = (xy + wz) * 1.0
+        r31 = (xz - wy) * 1.0
+        r12 = (xy - wz) * 1.0
+        r22 = (1.0 - (xx + zz)) * 1.0
+        r32 = (yz + wx) * 1.0
+        r13 = (xz + wy) * 1.0
+        r23 = (yz - wx) * 1.0
+        r33 = (1.0 - (xx + yy)) * 1.0
+        if order == 0.0 {
+            ey = math.asin(clamp1(r13))
+            if math.abs_float(r13) < 0.9999999 {
+                ex = math.atan2(-r23, r33)
+                ez = math.atan2(-r12, r11)
+            } else {
+                ex = math.atan2(r32, r22)
+                ez = 0.0
+            }
+        } else if order == 1.0 {
+            ex = math.asin(-clamp1(r23))
+            if math.abs_float(r23) < 0.9999999 {
+                ey = math.atan2(r13, r33)
+                ez = math.atan2(r21, r22)
+            } else {
+                ey = math.atan2(-r31, r11)
+                ez = 0.0
+            }
+        } else if order == 2.0 {
+            ex = math.asin(clamp1(r32))
+            if math.abs_float(r32) < 0.9999999 {
+                ey = math.atan2(-r31, r33)
+                ez = math.atan2(-r12, r22)
+            } else {
+                ey = 0.0
+                ez = math.atan2(r21, r11)
+            }
+        } else if order == 3.0 {
+            ey = math.asin(-clamp1(r31))
+            if math.abs_float(r31) < 0.9999999 {
+                ex = math.atan2(r32, r33)
+                ez = math.atan2(r21, r11)
+            } else {
+                ex = 0.0
+                ez = math.atan2(-r12, r22)
+            }
+        } else if order == 4.0 {
+            ez = math.asin(clamp1(r21))
+            if math.abs_float(r21) < 0.9999999 {
+                ex = math.atan2(-r23, r22)
+                ey = math.atan2(-r31, r11)
+            } else {
+                ex = 0.0
+                ey = math.atan2(r13, r33)
+            }
+        } else {
+            ez = math.asin(-clamp1(r12))
+            if math.abs_float(r12) < 0.9999999 {
+                ex = math.atan2(r32, r22)
+                ey = math.atan2(r13, r11)
+            } else {
+                ex = math.atan2(-r23, r33)
+                ey = 0.0
+            }
+        }
+        // dummy.position.y = Math.abs(Math.sin((time + seeds[i]) * 2 + seeds[i]))
+        sd = io.f64(h, 2, i)
+        py = math.abs_float(math.sin((time + sd) * 2.0 + sd))
+        // dummy.updateMatrix(): this.matrix.compose(position, quaternion, scale)
+        cx2 = qx + qx
+        cy2 = qy + qy
+        cz2 = qz + qz
+        cxx = qx * cx2
+        cxy = qx * cy2
+        cxz = qx * cz2
+        cyy = qy * cy2
+        cyz = qy * cz2
+        czz = qz * cz2
+        cwx = qw * cx2
+        cwy = qw * cy2
+        cwz = qw * cz2
+        e0 = (1.0 - (cyy + czz)) * sx
+        e1 = (cxy + cwz) * sx
+        e2 = (cxz - cwy) * sx
+        e3 = 0.0
+        e4 = (cxy - cwz) * sy
+        e5 = (1.0 - (cxx + czz)) * sy
+        e6 = (cyz + cwx) * sy
+        e7 = 0.0
+        e8 = (cxz + cwy) * sz
+        e9 = (cyz - cwx) * sz
+        e10 = (1.0 - (cxx + cyy)) * sz
+        e11 = 0.0
+        e12 = px
+        e13 = py
+        e14 = pz
+        e15 = 1.0
+        // mesh.setMatrixAt(i, dummy.matrix): each stored as a float
+        io.set_f32(h, 0, o, e0)
+        io.set_f32(h, 0, o + 1, e1)
+        io.set_f32(h, 0, o + 2, e2)
+        io.set_f32(h, 0, o + 3, e3)
+        io.set_f32(h, 0, o + 4, e4)
+        io.set_f32(h, 0, o + 5, e5)
+        io.set_f32(h, 0, o + 6, e6)
+        io.set_f32(h, 0, o + 7, e7)
+        io.set_f32(h, 0, o + 8, e8)
+        io.set_f32(h, 0, o + 9, e9)
+        io.set_f32(h, 0, o + 10, e10)
+        io.set_f32(h, 0, o + 11, e11)
+        io.set_f32(h, 0, o + 12, e12)
+        io.set_f32(h, 0, o + 13, e13)
+        io.set_f32(h, 0, o + 14, e14)
+        io.set_f32(h, 0, o + 15, e15)
+        if recolour == 1 {
+            f = math.sqrt(px * px + py * py + pz * pz) / maxd
+            // color.set(baseColors[i]): setHex
+            long bits = hex_bits(io.f64(h, 3, i))
+            rr = channel((bits >> 16) & 255, lin, srgb)
+            rg = channel((bits >> 8) & 255, lin, srgb)
+            rb = channel(bits & 255, lin, srgb)
+            // .multiply(nextColor or currentColor)
+            if f <= t {
+                rr = rr * nr
+                rg = rg * ng
+                rb = rb * nb
+            } else {
+                rr = rr * cr
+                rg = rg * cg
+                rb = rb * cb
+            }
+            // mesh.setColorAt(i, color)
+            long c = i * 3
+            io.set_f32(h, 1, c, rr)
+            io.set_f32(h, 1, c + 1, rg)
+            io.set_f32(h, 1, c + 2, rb)
+        }
+        i = i + 1
+    }
+    if n > 0 {
+        io.set_f64(h, 5, 0, 1.0)
+        if recolour == 1 { io.set_f64(h, 5, 1, 1.0) } else { io.set_f64(h, 5, 1, 0.0) }
+    } else {
+        io.set_f64(h, 5, 0, 0.0)
+        io.set_f64(h, 5, 1, 0.0)
+    }
+    io.set_f64(h, 5, 2, px)
+    io.set_f64(h, 5, 3, py)
+    io.set_f64(h, 5, 4, pz)
+    io.set_f64(h, 5, 5, qx)
+    io.set_f64(h, 5, 6, qy)
+    io.set_f64(h, 5, 7, qz)
+    io.set_f64(h, 5, 8, qw)
+    io.set_f64(h, 5, 9, ex)
+    io.set_f64(h, 5, 10, ey)
+    io.set_f64(h, 5, 11, ez)
+    io.set_f64(h, 5, 12, sx)
+    io.set_f64(h, 5, 13, sy)
+    io.set_f64(h, 5, 14, sz)
+    io.set_f64(h, 5, 15, rr)
+    io.set_f64(h, 5, 16, rg)
+    io.set_f64(h, 5, 17, rb)
+    // dummy.matrix.elements, as the last instance left it (unchanged when
+    // there was none)
+    io.set_f64(h, 4, 0, e0)
+    io.set_f64(h, 4, 1, e1)
+    io.set_f64(h, 4, 2, e2)
+    io.set_f64(h, 4, 3, e3)
+    io.set_f64(h, 4, 4, e4)
+    io.set_f64(h, 4, 5, e5)
+    io.set_f64(h, 4, 6, e6)
+    io.set_f64(h, 4, 7, e7)
+    io.set_f64(h, 4, 8, e8)
+    io.set_f64(h, 4, 9, e9)
+    io.set_f64(h, 4, 10, e10)
+    io.set_f64(h, 4, 11, e11)
+    io.set_f64(h, 4, 12, e12)
+    io.set_f64(h, 4, 13, e13)
+    io.set_f64(h, 4, 14, e14)
+    io.set_f64(h, 4, 15, e15)
+    return 0
+}

@@ -1,0 +1,177 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: sae-port/instancing/instances.js moveInstances, the dynamic
+# instancing example's per-frame loop, as a shell route whose kernel does
+# the whole loop: every instance read back, decomposed, moved, recomposed
+# and written, and recoloured while the sweep runs, in one call; the shell
+# then stores what the loop leaves in the dummy and the colour.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module sae-port/instancing/instances.js
+function moveInstances
+hash c9959af083b915e72e47ed398335e6c2adb274007803ebaefa682d97f19c7c7f
+shell shell.js
+# The functions the kernel transcribes, by content: the build skips the
+# route if any of them has changed (the `same` checks below prove at run
+# time that the loop calls these very functions; these prove what they do).
+covers src/objects/InstancedMesh.js InstancedMesh.getMatrixAt 52cb7411f491bcd237154f86d8d939d18246da5bd0dea2b9a350ecf4f2835459
+covers src/objects/InstancedMesh.js InstancedMesh.setMatrixAt 455ffe5164ce146a09f2638055adab35c2425b65950c0b448f691713a5579d84
+covers src/objects/InstancedMesh.js InstancedMesh.setColorAt b7d310fd3012a18af69b12f958db5d023e314cc852cddf0147065fa545ab0ceb
+covers src/math/Matrix4.js Matrix4.fromArray eb3ac821beb16f4b2d101f1b071fa5d1b70a8259f4d1fc716391be88c4e75100
+covers src/math/Matrix4.js Matrix4.decompose 4b4bb7006dc4af022520871196fad5a05d8a09258fc9be2fb80fb2b1ad681103
+covers src/math/Matrix4.js Matrix4.determinantAffine f95afc02f5074f8268d63c35899a0cbc3313da5c54ed8db7e214bef3b224a553
+covers src/math/Matrix4.js Matrix4.copy 58975a490f7e5a2dcd3c7a094360fa2625ca9290a7c01201bf6a3ce842ff0cf3
+covers src/math/Matrix4.js Matrix4.compose 467be0cec7ae43abf30fcd2483d67fd9f99ed3ae773716455b1bca091e8c7fd1
+covers src/math/Matrix4.js Matrix4.makeRotationFromQuaternion b13ca9a24b3dfe5534daf5c2628161c5b7ddc59ad4d61738c4fb101721c6ba32
+covers src/math/Matrix4.js Matrix4.toArray fc28586820770cf60b81549c2773d608cd8d0e4d89e46f10fcf39b3a36c9a433
+covers src/math/Vector3.js Vector3.set a180d864f3f87c271f5518a3eb0ab6fe43d7574a66f7fde5e44b7f56c3153705
+covers src/math/Vector3.js Vector3.length 846c7b4fc4ceab211edfdb26a16d44bdfaa06c24c04079481a540cc686ed12b8
+covers src/math/Quaternion.js Quaternion.setFromRotationMatrix cf84f6badaeeaae4829eda422b7ab0908290f7774f5f8c8dc8c52fa8a546eaf0
+covers src/math/Quaternion.js Quaternion.identity 3b616e21242fcfdca73b40cf7c858335fd044184d20818ac3e264203867deb4c
+covers src/math/Quaternion.js Quaternion.set 9663acb069c461a4a877bf892e2ff5b2e088d684bb47b9aedc443a9362544ddf
+covers src/core/Object3D.js Object3D.constructor ef78b721bf787803bd7aacd68d4f6dd2a2d32119420d53b21db6ac9a49579f8c
+covers src/core/Object3D.js Object3D.updateMatrix 50aceb38d923341649afee7767ade7c2a5162f66fffa94c325d36e1716db5e69
+covers src/math/Euler.js Euler.setFromQuaternion 6bab3d6290b4cd5f98e0d34f3922c072b50f95e4e55248b6ed03dad39b1f59cc
+covers src/math/Euler.js Euler.setFromRotationMatrix e709288f303ecf1d514120dd8794ac44e50fd0e25f776221ce8faef230bc6e97
+covers src/math/MathUtils.js clamp 5eea64c2c682140fb285fbe26c688dc2edd682eb6b6443577ea046800c04d838
+covers src/math/Color.js Color.set c44d5f2d55e13e791a9ee67f8f08e4a64bc5cfa5b9d6ec7c8be184b48431cfd7
+covers src/math/Color.js Color.setHex 5ccdb4f1fd031056efeee819a66486c068393c867634dd4906c5c2942e946e89
+covers src/math/Color.js Color.multiply 0223a96ca1f4290025dfa623af88d632c153f739030bd8b3d20e428567f364ad
+covers src/math/Color.js Color.toArray 98b398e5175b0685f1f862ff3be46e5da4d8e29849d98f5b6d98983366a28bfc
+covers src/math/ColorManagement.js createColorManagement f39eb8ac4b0569084df5ea5b0284da0a45fef1e55316b9b4456cee02133df183
+covers src/math/ColorManagement.js SRGBToLinear a44afc2e6c054aaa7e682d45ac62af2701d33505731df9593a1b5e39880d8581
+covers src/math/ColorManagement.js LinearToSRGB e9b359f5ef683a75844cf3e97def295821c2df44bfa589133c234cf83d5dc517
+# refs: taken when the module has loaded (after three's core, before any
+# page code)
+ref InstancedMesh.prototype.getMatrixAt
+ref InstancedMesh.prototype.setMatrixAt
+ref InstancedMesh.prototype.setColorAt
+ref Matrix4.prototype.fromArray
+ref Matrix4.prototype.decompose
+ref Matrix4.prototype.determinantAffine
+ref Matrix4.prototype.copy
+ref Matrix4.prototype.compose
+ref Matrix4.prototype.makeRotationFromQuaternion
+ref Matrix4.prototype.toArray
+ref Vector3.prototype.set
+ref Vector3.prototype.length
+ref Quaternion.prototype.setFromRotationMatrix
+ref Quaternion.prototype.identity
+ref Quaternion.prototype.set
+ref Euler.prototype.setFromQuaternion
+ref Euler.prototype.setFromRotationMatrix
+ref Object3D.prototype.updateMatrix
+# refs[18]: the class whose constructor's code makes each object's
+# quaternion callback
+ref Object3D
+ref Color.prototype.set
+ref Color.prototype.setHex
+ref Color.prototype.multiply
+ref Color.prototype.toArray
+ref ColorManagement
+ref ColorManagement.colorSpaceToWorking
+ref ColorManagement.convert
+ref ColorManagement.spaces[ SRGBColorSpace ].primaries
+# refs[27], [28]: the prototypes of decompose's and Euler's module-private
+# scratch (Matrix4.js's _v1, a Vector3, and _m1; Euler.js's _matrix): no
+# script can reach those objects, so their methods are their prototype's
+ref Vector3.prototype
+ref Matrix4.prototype
+# refs[29]: where `value.isColor` looks for a number value
+ref Number.prototype
+ref Math
+ref Math.abs
+ref Math.sin
+ref Math.sqrt
+ref Math.asin
+ref Math.atan2
+ref Math.max
+ref Math.min
+ref Math.floor
+ref Math.pow
+# refs[40]: the results (aot.ae's header)
+ref new Float64Array( 20 )
+kernel move
+kspec move params refs mesh dummy time seeds baseColors color colors ci ni animation maxDistance
+# every method the loop calls, and every one they call, is the original
+kspec move same mesh.getMatrixAt refs.0
+kspec move same mesh.setMatrixAt refs.1
+kspec move same mesh.setColorAt refs.2
+kspec move same dummy.matrix.fromArray refs.3
+kspec move same dummy.matrix.decompose refs.4
+kspec move same dummy.matrix.determinantAffine refs.5
+kspec move same dummy.matrix.compose refs.7
+kspec move same dummy.matrix.toArray refs.9
+kspec move same dummy.position.length refs.11
+kspec move same dummy.scale.set refs.10
+kspec move same dummy.quaternion.setFromRotationMatrix refs.12
+kspec move same dummy.quaternion.identity refs.13
+kspec move same dummy.quaternion.set refs.14
+kspec move same dummy.rotation.setFromQuaternion refs.15
+kspec move same dummy.rotation.setFromRotationMatrix refs.16
+kspec move same dummy.updateMatrix refs.17
+kspec move same color.set refs.19
+kspec move same color.setHex refs.20
+kspec move same color.multiply refs.21
+kspec move same color.toArray refs.22
+kspec move same refs.27.set refs.10
+kspec move same refs.27.length refs.11
+kspec move same refs.28.copy refs.6
+kspec move same refs.28.makeRotationFromQuaternion refs.8
+kspec move same refs.28.compose refs.7
+# the quaternion's change callback is Object3D's onQuaternionChange, made
+# for this dummy: its rotation and quaternion are the dummy's own
+kspec move closure dummy.quaternion._onChangeCallback refs.18 onQuaternionChange rotation=dummy.rotation quaternion=dummy.quaternion
+# setHex's ColorManagement, in its default set-up (as Color.set's route)
+kspec move same refs.23.colorSpaceToWorking refs.24
+kspec move same refs.23.convert refs.25
+kspec move same refs.23.spaces.srgb.primaries refs.26
+kspec move same refs.23.spaces.srgb-linear.primaries refs.26
+# `value && value.isColor` for a number: nothing there to find
+kspec move absent refs.29.isColor
+# Math, as code finds it, and its functions
+kspec move global Math refs.30
+kspec move same refs.30.abs refs.31
+kspec move same refs.30.sin refs.32
+kspec move same refs.30.sqrt refs.33
+kspec move same refs.30.asin refs.34
+kspec move same refs.30.atan2 refs.35
+kspec move same refs.30.max refs.36
+kspec move same refs.30.min refs.37
+kspec move same refs.30.floor refs.38
+kspec move same refs.30.pow refs.39
+# numbers 0-15 (aot.ae's header has their order)
+kspec move int mesh.count
+kspec move num time
+kspec move num animation.t
+kspec move num maxDistance
+kspec move num colors[ci].r
+kspec move num colors[ci].g
+kspec move num colors[ci].b
+kspec move num colors[ni].r
+kspec move num colors[ni].g
+kspec move num colors[ni].b
+kspec move enum dummy.pivot =null
+kspec move enum dummy.rotation._order XYZ YXZ ZXY ZYX YZX XZY
+kspec move enum refs.23.enabled =true =false
+kspec move enum refs.23.workingColorSpace srgb-linear srgb
+kspec move enum refs.23.spaces.srgb.transfer srgb linear
+kspec move enum refs.23.spaces.srgb-linear.transfer srgb linear
+# every store the loop makes outside its arrays: an own data property,
+# writable, so the shell's one store of the last value is all the loop's
+# stores could have shown
+kspec move writable dummy.position.x dummy.position.y dummy.position.z dummy.scale.x dummy.scale.y dummy.scale.z dummy.matrixWorldNeedsUpdate
+kspec move writable dummy.quaternion._x dummy.quaternion._y dummy.quaternion._z dummy.quaternion._w dummy.rotation._x dummy.rotation._y dummy.rotation._z dummy.rotation._order
+kspec move writable color.r color.g color.b
+# objects whose fields the loop writes and reads back are not one another
+kspec move distinct dummy.position dummy.quaternion dummy.rotation dummy.scale color
+kspec move distinct color colors[ci]
+kspec move distinct color colors[ni]
+# arrays 0-5
+kspec move ta:f32w mesh.instanceMatrix.array
+kspec move ta:f32w mesh.instanceColor.array
+kspec move numarr seeds
+kspec move numarr baseColors
+kspec move numarr:w dummy.matrix.elements
+kspec move ta:f64w refs.40

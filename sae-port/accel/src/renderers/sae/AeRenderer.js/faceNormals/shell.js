@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Aether language developers and contributors
 // SPDX-License-Identifier: MIT
 	// sae-accelerators shell (sae-port/accel): the loop, offered to a kernel first.
-	if ( __ae_kernel( __AE_KERNEL_face_normals, f, p, n ) ) return;
+	if ( __ae_kernel( __AE_KERNEL_face_normals, __AE_REFS, f, p, n ) ) return;
 	for ( let i = 0; i + 2 < n; i += 3 ) {
 
 		const ax = p[ i * 3 ], ay = p[ i * 3 + 1 ], az = p[ i * 3 + 2 ];

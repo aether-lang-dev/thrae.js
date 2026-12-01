@@ -74,6 +74,9 @@ What it took:
   sae allows a batch carrying one that time (docs/gpu-pages.md).
 
 Differences from the example, each said in `page/index.ts`: the
+instances' loop is a function, `moveInstances` (`instances.js`, in the
+bundle), the example's loop line for line with its free variables passed
+in, so that thrae.js can route it whole (below); the
 seeds and base colours come from a seeded generator so `reference/ref.html`
 can make the same boxes; no `timer.connect(document)` (a sae page has no
 document); the reference pose takes the first frame's `camera.up` (the
@@ -129,6 +132,40 @@ instance's matrix read back and a box through it) is a third of the frame.
 The batch itself costs nothing to speak of. The GPU helper drew each
 picture in 120 to 260 ms on llvmpipe, so the JavaScript, not the drawing,
 sets the frame rate.
+
+## The accelerators (2026-12-01)
+
+The loop as one route: `sae-port/accel/sae-port/instancing/instances.js/
+moveInstances` (its README), a kernel doing all 10,000 instances in one
+call once its checks hold, the library's own routes (sae-accelerators'
+three.js packs, which apply to thrae.js where its functions hash as r187's)
+for the rest. The frame's JavaScript without the render (sae-accelerators'
+`harness/instancing-thrae.sh`, 200 frames, the median of 5 runs, every
+frame's matrices, colours and bounding sphere identical every way):
+
+| machine | unrouted | library functions routed | the loop routed | Node (V8 JIT) |
+|---|--:|--:|--:|--:|
+| Mac (M6) | 43.9 ms | 16.9 ms | 0.49 ms | 1.11 ms |
+| ghostbsd (i3-8109U, FreeBSD) | 163 ms | 62.5 ms | 3.40 ms | 5.19 ms |
+| cachyos (N100) | 155 ms | 58.0 ms | 2.04 ms | 3.46 ms |
+| ae-x64 (VM) | 223 ms | 89.3 ms | 2.41 ms | - |
+
+So on sae's QuickJS the frame would take under half of what V8 takes.
+**sae does not run routes yet**: it has no `__ae_route`/`__ae_kernel`, its
+contrib.quickjs lacks the engine change, and no route table is linked into
+it (sae-accelerators' TODO.md, "Getting into sae"). So in the page these
+are not the numbers yet. The page's bundle can be built marked, and runs
+as before, every marked function falling back to its JavaScript:
+
+```sh
+# in sae-accelerators, after harness/thrae.sh
+THRAE_ROOT=$PWD/target/build-thrae-loop/github.com/aether-lang-dev/thrae.js ESBUILD=... ../three.js/sae-port/instancing/build.sh
+```
+
+`spec_instancing.ae` passes on that bundle on ae-x64 (the same build of
+sae and sae-gfx, ae3d at `feat/batch-environment`), the reference pose
+unchanged: 99.72% of all pixels within 6/255 and 99.68% of the boxes',
+median 1/255; the page's JavaScript 455 ms a frame there, as before.
 
 ## Verified (2026-12-01)
 

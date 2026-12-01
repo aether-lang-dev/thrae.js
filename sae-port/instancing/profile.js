@@ -78,23 +78,9 @@ function frame( time, spent ) {
 	cameraTarget.z = Math.cos( time / 2 ) * - 8;
 	camera.lookAt( cameraTarget );
 	camera.up.x = Math.sin( time / 400 );
-	for ( let i = 0; i < mesh.count; i ++ ) {
-
-		mesh.getMatrixAt( i, dummy.matrix );
-		dummy.matrix.decompose( dummy.position, dummy.quaternion, dummy.scale );
-		dummy.position.y = Math.abs( Math.sin( ( time + seeds[ i ] ) * 2 + seeds[ i ] ) );
-		dummy.updateMatrix();
-		mesh.setMatrixAt( i, dummy.matrix );
-		if ( animation.t > 0 ) {
-
-			const f = dummy.position.length() / maxDistance;
-			if ( f <= animation.t ) color.set( baseColors[ i ] ).multiply( colors[ 1 ] );
-			else color.set( baseColors[ i ] ).multiply( colors[ 0 ] );
-			mesh.setColorAt( i, color );
-
-		}
-
-	}
+	// the example's loop: instances.js's moveInstances (the current colour
+	// colors[ 0 ], the next colors[ 1 ])
+	THREE.moveInstances( mesh, dummy, time, seeds, baseColors, color, colors, 0, 1, animation, maxDistance );
 
 	mesh.instanceMatrix.needsUpdate = true;
 	if ( animation.t > 0 ) mesh.instanceColor.needsUpdate = true;

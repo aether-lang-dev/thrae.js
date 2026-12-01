@@ -8,8 +8,13 @@ module src/renderers/sae/AeRenderer.js
 function faceNormals
 hash 40961a4dae51422a4dd981de93feb725e6c4ebbf7e04bb749ac837f2d10a88cf
 shell shell.js
+# refs: Math, and its hypot, which the kernel does as the C library does
+ref Math
+ref Math.hypot
 kernel face_normals
-kspec face_normals params f p n
+kspec face_normals params refs f p n
+kspec face_normals global Math refs.0
+kspec face_normals same refs.0.hypot refs.1
 kspec face_normals ta:f32w f
 kspec face_normals ta:f32 p
 kspec face_normals num n
