@@ -1,0 +1,152 @@
+// three.js's point light shadow example as a sae page (page/index.ts), drawn:
+// two PointLights going round inside a Phong box, each in a striped Phong
+// cage cut by an alpha map at alphaTest 0.5, each light's cube shadow map
+// drawn by the GPU helper and the stripes' shadows cast on the walls, the
+// camera turned and dollied through three.js's OrbitControls by the view's
+// drags and wheel steps (AePointerSurface). Held to: the batches (five
+// draws, three lights, no error), the picture moving as the lights go
+// round, Pause and Resume (each greyed out while the other applies), a drag
+// over the view turning the camera and a wheel step dollying it (paused,
+// each a new picture), and a reference pose whose every pixel is held to
+// three.js's own WebGLRenderer's picture of it (reference/three-WxH.png, by
+// reference/make_ref.sh; reference/check.py), the shadows' pixels on their
+// own too. The pixels go to SAE_POINTLIGHT_GRID (default
+// out/pointlight_pose_grid.txt here); SAE_POINTLIGHT_DIR is this directory
+// (default "."). Run with sae's harness, from sae's checkout, after
+// gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/pointlight/spec_pointlight.ae ~/scm/three.js/sae-port/pointlight/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's point light shadow example on sae, drawn by the GPU helper") {
+        spec.it("draws two point lights' cube shadows through striped cages, turns with OrbitControls, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("pointlight frame 240: ", 300), "running")
+            frame = b.console_after("pointlight frame 240: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 5, lights 3,") == 1,
+                "the box, two cages and the two lights' spheres (5 draws), the ambient and two point lights")
+            spec.assert_true(string.contains(frame, "textures 2,") == 1, "the two cages' alpha maps, sent as textures")
+
+            vw = 776
+            vh = 410
+            if b.console_count("pointlight view ") > 0 {
+                vw, vh = size_(b.console_after("pointlight view ", b.console_count("pointlight view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the lights go round")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("pointlight paused", 10), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(300)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            // A drag across the view: OrbitControls turn the camera round
+            // its target, and (paused) the page draws the new view.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("pointlight camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("pointlight camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "0.00, 10.00, 40.00") == 0, "the drag turned the camera from where it started")
+            sleep(500)
+            p3 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p3 != p2, "the turned camera's picture is a new one")
+
+            // A wheel step away from the user: the camera dollies in.
+            b.vg_scroll(0, 0 - 3)
+            spec.assert_true(b.wait_for_console_n_secs("pointlight camera at ", 2, 10), "the wheel step reached OrbitControls")
+            dollied = b.console_after("pointlight camera at ", 2)
+            println("  wheel: camera at ${dollied}")
+            spec.assert_true(dollied != turned, "the wheel step moved the camera")
+            sleep(500)
+            p4 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p4 != p3, "the dollied camera's picture is a new one")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("pointlight resumed", 10), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p4, "resumed, the lights go round again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("pointlight pose time 2 at ", 30), "the pose held and drawn")
+            line = b.console_after("pointlight pose time 2 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 5 draws, 3 lights, 2 textures") == 1, "five draws, three lights, two textures")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+            grid = b.vg_grid(pw, ph, 1)
+            rows = string.string_split(grid, "\n")
+            n = string.string_array_size(rows)
+            string.string_array_free(rows)
+            spec.assert_true(n >= pw * ph, "every pixel read (${n} lines for ${pw * ph})")
+            out = os.getenv("SAE_POINTLIGHT_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/pointlight_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_POINTLIGHT_DIR")
+            if dir == null || dir == "" { dir = "." }
+            win = "out/pointlight-sae-window.png"
+            view = "out/pointlight-sae-view.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            rc1 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${win}")
+            spec.assert_true(rc1 == 0, "${win} is a non-empty PNG")
+            rc2 = os.system("python3 -I ${dir}/../grid2png.py ${out} ${view}")
+            rc3 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${view}")
+            spec.assert_true(rc2 == 0 && rc3 == 0, "${view} written, a non-empty PNG")
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            flat = "${dir}/reference/three-${pw}x${ph}-flat.png"
+            if fs.exists(ref) == 1 && fs.exists(flat) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${flat} out/pointlight_diff.png")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it, the shadows' pixels too (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}
