@@ -95,8 +95,20 @@ Why this shape:
    `WebGLRenderer`'s picture to a median of 0/255 (99.96% within 6/255;
    the flamingo and its shadow 98.15%).
 
-Still to come: point lights and skinning (`SkinnedMesh`: which side blends
-the bones is a decision, and ae3d's motion code is Nic's); a general answer
-for `ShaderMaterial` (the sky's mark is one shader's copy).
+7. Point lights, their cube shadows, Phong, alpha maps and OrbitControls
+   (2026-11-30, `sae-port/pointlight/`): `webgl_shadowmap_pointlight`, two
+   `PointLight`s each in a striped `MeshPhongMaterial` cage cut by an
+   alpha map at `alphaTest` 0.5, inside a Phong box, each casting its
+   cube's PCF shadow (ae3d.batch version 4: the cube's six faces in one
+   map, read as three.js's `getPointShadow` reads its cube texture). The
+   camera is three.js's `OrbitControls` on an `AePointerSurface`, which
+   turns the view's drags and wheel steps into pointer events. Its
+   reference pose is held to `WebGLRenderer`'s picture of it (README).
+
+Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
+decision, and ae3d's motion code is Nic's); environment maps and
+`InstancedMesh` (`webgl_instancing_dynamic`), the standard material's
+texture maps (`webgl_loader_gltf`); a general answer for `ShaderMaterial`
+(the sky's mark is one shader's copy).
 A mesh's vertex colours still ride in ae3d's
 vertex's uv, so a mesh with both colours and a map draws the map alone.
