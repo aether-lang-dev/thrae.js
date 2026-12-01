@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_instancing_dynamic),
+  its 10,000 boxes made from the same seeded numbers as the page's, the frame
+  at TIME seconds on its clock with the colour sweep SWEEP of the way from
+  cyan to yellow, at ?w=&h= pixels, without antialiasing (ae3d's canvas has
+  none yet). Like the page, its scene.environment is null (AeRenderer does
+  not draw environment maps yet) and the page's stand-in lights light it.
+  It is drawn twice, with the boxes and without them (the background alone),
+  so check.py can find the boxes' pixels; both canvases' PNGs go into the
+  page as text, for make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 410 );
+		const TIME = 3.0;
+		const SWEEP = 0.5;
+
+		let rng = 1;
+		function random() {
+
+			rng = ( rng + 0x6d2b79f5 ) | 0;
+			let t = rng;
+			t = Math.imul( t ^ ( t >>> 15 ), t | 1 );
+			t ^= t + Math.imul( t ^ ( t >>> 7 ), t | 61 );
+			return ( ( t ^ ( t >>> 14 ) ) >>> 0 ) / 4294967296;
+
+		}
+
+		const amount = 100;
+		const count = Math.pow( amount, 2 );
+		const dummy = new THREE.Object3D();
+		const seeds = [];
+		const baseColors = [];
+		const color = new THREE.Color();
+		const colors = [ new THREE.Color( 0x00ffff ), new THREE.Color( 0xffff00 ), new THREE.Color( 0xff00ff ) ];
+		const animation = { t: SWEEP };
+		const currentColorIndex = 0;
+		const nextColorIndex = 1;
+		const maxDistance = 75;
+		const cameraTarget = new THREE.Vector3();
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		renderer.toneMapping = THREE.NeutralToneMapping;
+		document.body.appendChild( renderer.domElement );
+
+		const camera = new THREE.PerspectiveCamera( 60, W / H, 0.1, 100 );
+		camera.position.set( 10, 10, 10 );
+		camera.lookAt( 0, 0, 0 );
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0xadd8e6 );
+		scene.environment = null;
+		scene.add( new THREE.HemisphereLight( 0xffffff, 0x666666, 2.5 ) );
+		const sun = new THREE.DirectionalLight( 0xffffff, 1.5 );
+		sun.position.set( 5, 10, 7.5 );
+		scene.add( sun );
+
+		const texture = await new THREE.TextureLoader().loadAsync( '../page/textures/edge3.jpg' );
+		texture.colorSpace = THREE.SRGBColorSpace;
+
+		const mesh = new THREE.InstancedMesh( new THREE.BoxGeometry(), new THREE.MeshStandardMaterial( { map: texture } ), count );
+		mesh.instanceMatrix.setUsage( THREE.DynamicDrawUsage );
+		scene.add( mesh );
+
+		let i = 0;
+		const offset = ( amount - 1 ) / 2;
+		for ( let x = 0; x < amount; x ++ ) {
+
+			for ( let z = 0; z < amount; z ++ ) {
+
+				dummy.position.set( offset - x, 0, offset - z );
+				dummy.scale.set( 1, 2, 1 );
+				dummy.updateMatrix();
+				color.setHSL( 1, 0.5 + ( random() * 0.5 ), 0.5 + ( random() * 0.5 ) );
+				baseColors.push( color.getHex() );
+				mesh.setMatrixAt( i, dummy.matrix );
+				mesh.setColorAt( i, color.multiply( colors[ 0 ] ) );
+				i ++;
+				seeds.push( random() );
+
+			}
+
+		}
+
+		// The example's animate at TIME.
+		const time = TIME;
+		camera.position.x = Math.sin( time / 4 ) * 10;
+		camera.position.z = Math.cos( time / 4 ) * 10;
+		camera.position.y = 8 + Math.cos( time / 2 ) * 2;
+		cameraTarget.x = Math.sin( time / 4 ) * - 8;
+		cameraTarget.z = Math.cos( time / 2 ) * - 8;
+		camera.lookAt( cameraTarget );
+		camera.up.x = Math.sin( time / 400 );
+
+		for ( let i = 0; i < mesh.count; i ++ ) {
+
+			mesh.getMatrixAt( i, dummy.matrix );
+			dummy.matrix.decompose( dummy.position, dummy.quaternion, dummy.scale );
+			dummy.position.y = Math.abs( Math.sin( ( time + seeds[ i ] ) * 2 + seeds[ i ] ) );
+			dummy.updateMatrix();
+			mesh.setMatrixAt( i, dummy.matrix );
+			if ( animation.t > 0 ) {
+
+				const f = dummy.position.length() / maxDistance;
+				if ( f <= animation.t ) color.set( baseColors[ i ] ).multiply( colors[ nextColorIndex ] );
+				else color.set( baseColors[ i ] ).multiply( colors[ currentColorIndex ] );
+				mesh.setColorAt( i, color );
+
+			}
+
+		}
+
+		mesh.instanceMatrix.needsUpdate = true;
+		mesh.instanceColor.needsUpdate = true;
+		mesh.computeBoundingSphere();
+
+		const shot = ( id ) => {
+
+			renderer.render( scene, camera );
+			const pre = document.createElement( 'pre' );
+			pre.id = id;
+			pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+			document.body.appendChild( pre );
+
+		};
+
+		shot( 'pose' );
+		mesh.visible = false;
+		shot( 'flat' );
+	</script>
+</body>
+</html>

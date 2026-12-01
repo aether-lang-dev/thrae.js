@@ -1,0 +1,122 @@
+// three.js's dynamic instancing example as a sae page (page/index.ts), drawn:
+// 10,000 boxes of one InstancedMesh, their matrices rewritten every frame
+// and their colours swept by a TWEEN, sent as an instance set in the
+// frame's one batch and drawn by the GPU helper in one instanced draw.
+// Held to: the batches (one draw of one set of 10,000 instances, the two
+// stand-in lights, the texture map, no error), the page's JavaScript timed
+// a frame ("instancing js", printed), the picture moving, Pause and Resume
+// (each greyed out while the other applies), and a reference pose whose
+// every pixel is held to three.js's own WebGLRenderer's picture of it
+// (reference/three-WxH.png, by reference/make_ref.sh; reference/check.py),
+// the boxes' pixels on their own too. The pixels go to SAE_INSTANCING_GRID
+// (default out/instancing_pose_grid.txt here); SAE_INSTANCING_DIR is this
+// directory (default "."). Run with sae's harness, from sae's checkout,
+// after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/instancing/spec_instancing.ae ~/scm/three.js/sae-port/instancing/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's dynamic instancing example on sae, drawn by the GPU helper") {
+        spec.it("draws 10,000 instances rewritten every frame, times its JavaScript, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("instancing frame 120: ", 600), "running")
+            frame = b.console_after("instancing frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 1, sets 1, instances 10000, lights 2, textures 1,") == 1,
+                "one draw of one set of 10,000 instances, the two stand-in lights, the box's map")
+            spec.assert_true(b.wait_for_console_secs("instancing js: ", 60), "the page's JavaScript timed")
+            js = b.console_after("instancing js: ", b.console_count("instancing js: "))
+            println("  instancing js: ${js}")
+
+            vw = 776
+            vh = 410
+            if b.console_count("instancing view ") > 0 {
+                vw, vh = size_(b.console_after("instancing view ", b.console_count("instancing view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the boxes bob and the camera goes round")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("instancing paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(500)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("instancing resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(2000)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "resumed, the boxes move again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("instancing pose time 3 sweep 0.5 at ", 60), "the pose held and drawn")
+            line = b.console_after("instancing pose time 3 sweep 0.5 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 1 draws, 10000 instances, 2 lights, 1 textures") == 1, "one draw of 10,000 instances, two lights, one texture")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+            grid = b.vg_grid(pw, ph, 1)
+            rows = string.string_split(grid, "\n")
+            n = string.string_array_size(rows)
+            string.string_array_free(rows)
+            spec.assert_true(n >= pw * ph, "every pixel read (${n} lines for ${pw * ph})")
+            out = os.getenv("SAE_INSTANCING_GRID")
+            if out == null || out == "" {
+                _m = fs.mkdir_p("out")
+                out = "out/instancing_pose_grid.txt"
+            }
+            werr = fs.write(out, "${pw} ${ph}\n${grid}")
+            spec.assert_str_eq(werr, "", "the pose's pixels written to ${out}")
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_INSTANCING_DIR")
+            if dir == null || dir == "" { dir = "." }
+            win = "out/instancing-sae-window.png"
+            view = "out/instancing-sae-view.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            rc1 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${win}")
+            spec.assert_true(rc1 == 0, "${win} is a non-empty PNG")
+            rc2 = os.system("python3 -I ${dir}/../grid2png.py ${out} ${view}")
+            rc3 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${view}")
+            spec.assert_true(rc2 == 0 && rc3 == 0, "${view} written, a non-empty PNG")
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            flat = "${dir}/reference/three-${pw}x${ph}-flat.png"
+            if fs.exists(ref) == 1 && fs.exists(flat) == 1 {
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${flat} out/instancing_diff.png")
+                spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it, the boxes' pixels too (reference/check.py)")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

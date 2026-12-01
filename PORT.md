@@ -105,9 +105,23 @@ Why this shape:
    turns the view's drags and wheel steps into pointer events. Its
    reference pose is held to `WebGLRenderer`'s picture of it (README).
 
+8. Instancing (2026-12-01, `sae-port/instancing/`):
+   `webgl_instancing_dynamic`, 10,000 boxes of one `InstancedMesh`
+   (`MeshStandardMaterial` with a map), their matrices rewritten every
+   frame and their colours swept by the example's TWEEN, the camera on a
+   `THREE.Timer`. `AeRenderer` sends an `InstancedMesh` as an instance set
+   (ae3d.batch version 5): its `instanceMatrix` and `instanceColor` arrays
+   copied whole into the batch when their versions move, and ae3d draws it
+   in one instanced draw. The page's JavaScript is the cost: the example's
+   loop over 10,000 instances on QuickJS is the baseline the accelerators
+   (`sae-accelerators`) are measured against (README). Its
+   `scene.environment` (PMREMGenerator of a RoomEnvironment) is made by a
+   stand-in that draws nothing (`AePMREMGenerator`) and is not drawn yet;
+   two stand-in lights light the boxes till it is.
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
-decision, and ae3d's motion code is Nic's); environment maps and
-`InstancedMesh` (`webgl_instancing_dynamic`), the standard material's
+decision, and ae3d's motion code is Nic's); environment maps (PMREM:
+`webgl_instancing_dynamic`'s RoomEnvironment), the standard material's
 texture maps (`webgl_loader_gltf`); a general answer for `ShaderMaterial`
 (the sky's mark is one shader's copy).
 A mesh's vertex colours still ride in ae3d's

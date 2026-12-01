@@ -80,7 +80,7 @@ main() {
             frame = b.console_after("crate frame 240: ", 1)
             println("  ${frame}")
             spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
-            spec.assert_true(string.contains(frame, " 400 bytes,") == 1, "the texture and the mesh sent once: a later batch is the draw alone (400 bytes)")
+            spec.assert_true(string.contains(frame, " 416 bytes,") == 1, "the texture and the mesh sent once: a later batch is the draw alone (416 bytes)")
 
             vw = 776
             vh = 460

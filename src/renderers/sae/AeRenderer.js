@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 4 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 5 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -20,7 +20,11 @@
 // SpotLights (a SpotLight's map projected) and two PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
 // shadows from two of them when shadowMap.enabled (a PointLight's on all
-// six faces of its cube), NeutralToneMapping and a linear Fog. Things
+// six faces of its cube), NeutralToneMapping and a linear Fog. An
+// InstancedMesh is one draw of its first `count` instances: its
+// instanceMatrix and instanceColor go in the batch as an instance set
+// (ae3d keeps it), sent again only when one of them changes (its version,
+// which needsUpdate raises), each copied whole into the batch. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -48,7 +52,7 @@
 // bottomColor, offset, exponent); its GLSL is not read. A general answer
 // for ShaderMaterial (its GLSL taken apart, or a quote shader the page
 // names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
-// instancing, groups, drawRange) is skipped or left out with a warning once.
+// groups, drawRange, a scene's environment map) is skipped or left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 
@@ -58,10 +62,12 @@ import { Matrix4 } from '../../math/Matrix4.js';
 import { DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, PCFShadowMap, LinearFilter, NearestFilter, RGBAFormat, UnsignedByteType } from '../../constants.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 4;
+const VERSION = 5;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 46;
+const DRAW_WORDS = 48;
+const INSTANCE_MATRICES = 1;
+const INSTANCE_COLOURS = 2;
 const MATERIAL_NORMAL = 1;
 const MATERIAL_STANDARD = 2;
 const MATERIAL_BASIC = 3;
@@ -123,6 +129,8 @@ class AeRenderer {
 		this._shadowsMade = new WeakSet(); // the light shadows whose maps have been made
 		this._derivedIds = 0;
 		this._freed = [];
+		this._sets = new Map(); // instanced object -> { id, count, matrices, colours }: the versions sent
+		this._setsFreed = [];
 		this._textures = new Map(); // texture id -> the version sent
 		this._texturesFreed = [];
 		this._warned = new Set();
@@ -142,6 +150,8 @@ class AeRenderer {
 		this.handle = this.gfx.scene( width, height );
 		this._sent.clear();
 		this._freed.length = 0;
+		this._sets.clear();
+		this._setsFreed.length = 0;
 		this._textures.clear();
 		this._texturesFreed.length = 0;
 
@@ -191,8 +201,10 @@ class AeRenderer {
 		const meshes = []; // { id, geometry, object, material } to send
 		const draws = []; // { id, object, material, kind, coloured, map }
 		const textures = []; // { id, texture } to send
+		const sets = []; // { id, object, count, parts } to send
 		const lights = [];
 		const seenDerived = new Set();
+		const seenSets = new Set();
 		let directional = 0, spots = 0, points = 0, hemispheres = 0, slots = 0;
 		const shadows = this.shadowMap.enabled === true;
 		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
@@ -289,7 +301,7 @@ class AeRenderer {
 			const un = one && material.isShaderMaterial === true ? material.uniforms : null;
 			const sky = un !== null && material.userData.aeShader === 'sky' && un.topColor !== undefined &&
 				un.bottomColor !== undefined && un.offset !== undefined && un.exponent !== undefined;
-			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! phong && ! basic && ! sky ) || ( lines && ! basic ) || object.isInstancedMesh || object.isSkinnedMesh || object.isPoints ) {
+			if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! phong && ! basic && ! sky ) || ( lines && ! basic ) || ( object.isInstancedMesh && sky ) || object.isSkinnedMesh || object.isPoints ) {
 
 				this._warn( object.type + ' with ' + ( Array.isArray( material ) ? 'several materials' : material.type ) );
 				return;
@@ -350,9 +362,19 @@ class AeRenderer {
 
 			}
 
-			draws.push( { id, object, material, kind, coloured, map, alphaMap, lines: shape !== '' } );
+			const set = object.isInstancedMesh ? this._set( object, sets, seenSets ) : null;
+			draws.push( { id, object, material, kind, coloured, map, alphaMap, lines: shape !== '', set } );
 
 		} );
+
+		// An instance set whose object is not drawn now goes.
+		for ( const [ object, entry ] of this._sets ) {
+
+			if ( seenSets.has( object ) ) continue;
+			this._sets.delete( object );
+			this._setsFreed.push( entry.id );
+
+		}
 
 		// A mesh made for an object that is not drawn now goes.
 		for ( const [ object, id ] of this._derived ) {
@@ -363,10 +385,13 @@ class AeRenderer {
 
 		}
 
+		// The scene's environment map (scene.environment, three.js's PMREM of
+		// it) is not drawn yet: a lit material takes no light from it.
+		if ( scene.environment ) this._warn( 'scene.environment (an environment map)' );
 		const background = scene.background && scene.background.isColor ? scene.background : null;
 		if ( scene.fog && ! scene.fog.isFog ) this._warn( 'FogExp2' );
 		if ( this.toneMapping !== NoToneMapping && this.toneMapping !== NeutralToneMapping ) this._warn( 'a tone mapping other than NeutralToneMapping' );
-		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), draws, background, scene.fog && scene.fog.isFog ? scene.fog : null );
+		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), sets, draws, background, scene.fog && scene.fog.isFog ? scene.fog : null );
 		this.gfx.submit( this.handle, new Uint8Array( batch ) );
 		this.info.frame ++;
 		this.info.meshes = this._sent.size;
@@ -376,8 +401,11 @@ class AeRenderer {
 		this.info.sent = meshes.length;
 		this.info.textures = this._textures.size;
 		this.info.texturesSent = textures.length;
+		this.info.instances = draws.reduce( ( n, d ) => n + ( d.set ? d.set.drawn : 0 ), 0 );
+		this.info.instanceSetsSent = sets.length;
 		this._freed.length = 0;
 		this._texturesFreed.length = 0;
+		this._setsFreed.length = 0;
 		return batch;
 
 	}
@@ -387,6 +415,43 @@ class AeRenderer {
 		const a = geometry.attributes;
 		const index = geometry.index;
 		return a.position.version + ':' + ( a.normal ? a.normal.version : - 1 ) + ':' + ( a.uv ? a.uv.version : - 1 ) + ':' + ( a.color ? a.color.version : - 1 ) + ':' + ( index ? index.version : - 1 );
+
+	}
+
+	// An InstancedMesh's instance set as ae3d.batch names it: its id, and how
+	// many of its instances are drawn (its count). Its matrices and colours
+	// are queued to be sent when the set is new, its size changed, or
+	// either one's version moved (needsUpdate).
+	_set( object, sets, seen ) {
+
+		seen.add( object );
+		const matrix = object.instanceMatrix;
+		const colour = object.instanceColor;
+		const count = matrix.count;
+		let entry = this._sets.get( object );
+		let parts = 0;
+		if ( entry === undefined || entry.count !== count ) {
+
+			if ( entry === undefined ) entry = { id: object.id + 1, count, matrices: - 1, colours: - 1 };
+			entry.count = count;
+			entry.colours = - 1;
+			this._sets.set( object, entry );
+			const gone = this._setsFreed.indexOf( entry.id );
+			if ( gone >= 0 ) this._setsFreed.splice( gone, 1 );
+			parts = INSTANCE_MATRICES | ( colour ? INSTANCE_COLOURS : 0 );
+
+		} else {
+
+			if ( matrix.version !== entry.matrices ) parts |= INSTANCE_MATRICES;
+			if ( colour && colour.version !== entry.colours ) parts |= INSTANCE_COLOURS;
+
+		}
+
+		if ( matrix.isInterleavedBufferAttribute || ( colour && colour.isInterleavedBufferAttribute ) ) this._warn( 'an interleaved instanceMatrix or instanceColor' );
+		entry.matrices = matrix.version;
+		if ( colour ) entry.colours = colour.version;
+		if ( parts !== 0 ) sets.push( { id: entry.id, object, count, parts } );
+		return { id: entry.id, drawn: Math.max( 0, Math.min( object.count, count ) ) };
 
 	}
 
@@ -564,8 +629,8 @@ class AeRenderer {
 
 	}
 
-	// One batch, ae3d.batch's layout version 4, all 32-bit little-endian words.
-	_write( camera, lights, textures, meshes, draws, background, fog ) {
+	// One batch, ae3d.batch's layout version 5, all 32-bit little-endian words.
+	_write( camera, lights, textures, meshes, sets, draws, background, fog ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
 		for ( const t of textures ) words += 3 + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
@@ -576,7 +641,14 @@ class AeRenderer {
 
 		}
 
-		words += 1 + this._freed.length + 1 + draws.length * DRAW_WORDS;
+		words += 1 + this._freed.length + 1;
+		for ( const e of sets ) {
+
+			words += 3 + ( e.parts & INSTANCE_MATRICES ? e.count * 16 : 0 ) + ( e.parts & INSTANCE_COLOURS ? e.count * 3 : 0 );
+
+		}
+
+		words += 1 + this._setsFreed.length + 1 + draws.length * DRAW_WORDS;
 		const buffer = new ArrayBuffer( words * 4 );
 		const u = new Uint32Array( buffer );
 		const f = new Float32Array( buffer );
@@ -725,6 +797,28 @@ class AeRenderer {
 		u[ at ++ ] = this._freed.length;
 		for ( const id of this._freed ) u[ at ++ ] = id;
 
+		// The instance sets: each part the attribute's array, copied whole.
+		u[ at ++ ] = sets.length;
+		for ( const e of sets ) {
+
+			u[ at ++ ] = e.id; u[ at ++ ] = e.count; u[ at ++ ] = e.parts;
+			if ( e.parts & INSTANCE_MATRICES ) {
+
+				f.set( e.object.instanceMatrix.array.subarray( 0, e.count * 16 ), at ); at += e.count * 16;
+
+			}
+
+			if ( e.parts & INSTANCE_COLOURS ) {
+
+				f.set( e.object.instanceColor.array.subarray( 0, e.count * 3 ), at ); at += e.count * 3;
+
+			}
+
+		}
+
+		u[ at ++ ] = this._setsFreed.length;
+		for ( const id of this._setsFreed ) u[ at ++ ] = id;
+
 		u[ at ++ ] = draws.length;
 		for ( const d of draws ) {
 
@@ -785,6 +879,13 @@ class AeRenderer {
 			f[ at + 39 ] = a3[ 0 ]; f[ at + 40 ] = a3[ 3 ]; f[ at + 41 ] = a3[ 6 ];
 			f[ at + 42 ] = a3[ 1 ]; f[ at + 43 ] = a3[ 4 ]; f[ at + 44 ] = a3[ 7 ];
 			f[ at + 45 ] = d.kind !== MATERIAL_NORMAL && d.kind !== MATERIAL_SKY ? material.alphaTest : 0;
+
+			// An InstancedMesh's set and how many of its instances are drawn.
+			if ( d.set ) {
+
+				u[ at + 46 ] = d.set.id; u[ at + 47 ] = d.set.drawn;
+
+			}
 
 			at += DRAW_WORDS;
 

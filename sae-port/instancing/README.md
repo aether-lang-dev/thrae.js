@@ -1,0 +1,170 @@
+# three.js's dynamic instancing example on sae
+
+`examples/webgl_instancing_dynamic.html`, as a sae page (`page/index.ts`):
+10,000 boxes of one `InstancedMesh` (`BoxGeometry`, `MeshStandardMaterial`
+with the example's texture map, `NeutralToneMapping`, a light blue
+background), each bobbing on its own seed, their matrices rewritten every
+frame, their colours swept by the example's TWEEN every three seconds, the
+camera going round on a `THREE.Timer`. three.js's JS runs unmodified on
+sae's engine; `AeRenderer` sends the instances' matrices and colours as an
+instance set in the frame's one batch, and sae's GPU helper (sae-gfx: ae3d
+in a process of its own) draws them in one instanced draw; `gfx.view`
+shows it.
+
+This is the first of three steps: instanced drawing. The example's
+`scene.environment` (`PMREMGenerator.fromScene(new RoomEnvironment(),
+0.04)`) is made but not drawn yet (the environment map step), and the
+page's per-frame JavaScript is the baseline for the accelerators step
+(`sae-accelerators`).
+
+## Screenshots
+
+![instancing in sae's window](screenshots/sae-window.png)
+
+*The page in sae's window, the reference pose (3 s into the example's clock, the colour sweep half way from cyan to yellow); the window as sae's test driver saves it (`b.screenshot`), on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-12-01.*
+
+| sae (ae3d, through the GPU helper) | three.js's WebGLRenderer |
+|---|---|
+| ![sae's view](screenshots/sae-view.png) | ![three.js's picture](reference/three-776x410.png) |
+
+*The same pose, the view's exact pixels: left from sae, on ae-x64 (Ubuntu 22.04, Mesa llvmpipe, Xvfb), 2026-12-01; right three.js's own WebGLRenderer (`reference/make_ref.sh`). `reference/check.py` holds the two together in the spec.*
+
+What it took:
+
+- **Instanced draws** (ae3d.batch version 5): a batch carries instance
+  sets, each an id, a count and each instance's matrix and colour, which
+  ae3d keeps till they are freed. A draw names a set and how many of its
+  instances it draws (`InstancedMesh.count`). ae3d draws them with one
+  `glDrawElementsInstanced`, as three.js's shader chunks take them: the
+  instance's matrix before the object's (`instancing_vertex`), the normal
+  through the matrix's turn divided by each column's length squared
+  (`defaultnormal_vertex`), the material's colour times the instance's
+  (`color_vertex`). In the shadow maps too, though this page has none.
+- **Sent only when changed, copied whole**: `AeRenderer` sends a set's
+  `instanceMatrix` when its version moves (`needsUpdate`), and its
+  `instanceColor` likewise, each as one typed-array copy into the batch;
+  ae3d hands each to the GPU in one copy too. A frame of 10,000 matrices
+  and colours is a 761 KB batch; writing it takes under a millisecond of
+  the page's time.
+- **sae**: `gfx.submit` takes version 5, with a page's live instance sets
+  (256) and instances (131,072) held to limits. A batch is now often more
+  than the helper's socket holds, and a page whose frames take half a
+  second ticks seldom, so the batches piled up behind one another till the
+  helper was taken for hung ("did not draw frame 15 within 3000 ms"). Each
+  tick now waits up to 25 ms for the helper to take what is queued
+  (`gfx.flush`).
+- **`AePMREMGenerator`** (`src/renderers/sae/AePMREMGenerator.js`, the
+  bundle's `PMREMGenerator`): keeps three.js's PMREMGenerator's shape and
+  draws nothing, so the example's code runs as written. Its texture is
+  marked `isAePMREM` with what it was made from: the hook for the
+  environment map step. `AeRenderer` says once that `scene.environment` is
+  not drawn yet.
+
+Differences from the example, each said in `page/index.ts`: two stand-in
+lights (a `HemisphereLight` and a `DirectionalLight`) light the boxes until
+the environment map is drawn (without them the boxes would be black); the
+seeds and base colours come from a seeded generator so `reference/ref.html`
+can make the same boxes; no `timer.connect(document)` (a sae page has no
+document); the reference pose takes the first frame's `camera.up` (the
+example tilts it after `lookAt`, so each frame takes the frame before's
+tilt); the page times its own JavaScript.
+
+`build.sh` bundles `three-sae.js` (the core, `AeRenderer`,
+`AeTextureLoader` as `TextureLoader`, `AePMREMGenerator` as
+`PMREMGenerator`, and the example's `RoomEnvironment` and
+`tween.module.js` as upstream ships them) with esbuild (0.25) into
+`dist/three-sae.js` and copies it to `page/`; and `dist/profile.js`, the
+same as a classic script with `profile.js` after it.
+
+## Its JavaScript's time (the accelerators' baseline)
+
+The example's frame on sae's QuickJS, 10,000 instances, the colour sweep
+running (it sets every instance's colour while it runs):
+
+| ms a frame | in the page, ae-x64 | `profile.js` on saejs, ae-x64 | `profile.js` on saejs, Mac (M6) | `profile.js` on Node, Mac |
+|---|--:|--:|--:|--:|
+| the whole frame | 534 | 237 | 45.6 | 1.6 |
+| the instances' loop | 377 | 163 | 30.6 | 1.1 |
+| `computeBoundingSphere` | 158 | 73 | 14.9 | 0.4 |
+| `renderer.render` (the batch written) | 0.7 | 0.3 | 0.1 | 0.1 |
+
+In the page: the median of 60 frames, printed every 60 ("instancing js"),
+from `spec_instancing.ae`'s run on ae-x64 (Ubuntu 22.04 VM, 4 vCPU of a
+Ryzen 5 3500U, sae built with Aether 0.958.0), 2026-12-01. `profile.js`:
+the median of 9 frames, no window, `sae/target/saejs` (sae's engine with
+only `print`) built with Aether 0.958.0. sae's QuickJS is about 30 times
+Node on the Mac, and ae-x64 about 5 times slower than the Mac again. In the
+page the same frame takes about twice what it takes on saejs: the page
+shares the VM's four cores with sae's window and the GPU helper (llvmpipe
+draws on all of them). So the page runs at about two frames a second
+there.
+
+Where the loop's time goes (`profile.js`, each step on its own over all
+10,000 instances, ms):
+
+| step | saejs, ae-x64 | saejs, Mac |
+|---|--:|--:|
+| `matrix.decompose` | 74.5 | 14.2 |
+| the colour (`color.set(hex).multiply`, `setColorAt`) | 26.9 | 5.3 |
+| `getMatrixAt` | 10.9 | 3.2 |
+| `updateMatrix` (compose) | 12.2 | 2.8 |
+| `setMatrixAt` | 9.2 | 2.3 |
+| `position.length()` | 4.8 | 0.9 |
+| the sine | 3.0 | 0.7 |
+
+`decompose` (a determinant, three square roots, a rotation matrix's
+quaternion) is half of the loop, and `computeBoundingSphere` (every
+instance's matrix read back and a box through it) is a third of the frame.
+The batch itself costs nothing to speak of. The GPU helper drew each
+picture in 120 to 260 ms on llvmpipe, so the JavaScript, not the drawing,
+sets the frame rate.
+
+## Verified (2026-12-01)
+
+`spec_instancing.ae`, on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under
+Xvfb, an 800x600 window: a 776x410 view under the buttons):
+
+- one draw of one set of 10,000 instances, the two stand-in lights and the
+  map, each frame's batch 760,780 bytes (640,780 while no sweep runs: the
+  matrices alone), no error from the helper;
+- the page's JavaScript timed a frame (above);
+- the picture moves as the boxes bob and the camera goes round; Pause and
+  Resume (each greyed out while the other applies) stop it where it is and
+  carry on;
+- "Reference pose" holds the frame at 3 s with the sweep half way, and
+  every pixel of that pose is held to three.js's own `WebGLRenderer`'s
+  picture of it (`reference/three-776x410.png`, from `reference/ref.html`
+  in a headless Chromium on cachyos, without antialiasing, its
+  `scene.environment` null and the same stand-in lights, as the page draws
+  it) by `reference/check.py`; so are the boxes' pixels on their own (where
+  three.js's picture differs from its picture of the same view without
+  them, `reference/three-776x410-flat.png`):
+
+```
+776x410, every pixel: within 6/255 99.73% (at least 97%); median 1/255 (at most 2); 99th 4/255, worst 210/255
+  the boxes, 273262 pixels: within 6/255 99.69% (at least 97%); median 1/255 (at most 2); 99th 4/255, worst 210/255
+```
+
+The pixels that differ most are on the boxes' edges, where two rasterisers
+round a triangle's edge differently. The earlier pages hold as before on version 5
+(the same run, ae-x64): cube, crate (99.56%), horse (99.69%), spotlight
+(99.88%), hemisphere (99.96%) and pointlight (99.96%), and sae's
+`spec_nav` (51) and `spec_gfx_service` (3); ae3d's `tests/test_batch` and
+`tests/test_canvas` pass. The environment map step will make
+the reference again with the environment.
+
+```sh
+ESBUILD=/path/to/esbuild sae-port/instancing/build.sh
+cd ~/scm/sae && SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/instancing/spec_instancing.ae ~/scm/three.js/sae-port/instancing/page
+SAEJS=~/scm/sae/target/saejs; $SAEJS sae-port/instancing/dist/profile.js   # or: node sae-port/instancing/dist/profile.js
+```
+
+To watch it:
+
+```sh
+cd ~/scm/sae && target/pageserver ../three.js/sae-port/instancing/page 8090 &
+~/scm/sae/target/build/bin/sae http://127.0.0.1:8090/ --uncontained-gfx
+```
+
+A reference picture for another view size: `reference/make_ref.sh W H`
+(python3 and chromium; it serves this checkout on 127.0.0.1 while it runs).
