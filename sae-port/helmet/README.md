@@ -162,7 +162,7 @@ without mipmaps on both sides 96.76%.
 Xvfb, `SAE_HELMET_RASTER=llvmpipe`) and on ae-x64 (Ubuntu 22.04, Mesa
 23.2.1 llvmpipe under Xvfb; the helmet's pixels printed, not held there),
 an 800x600 window (a 776x410 view under the buttons), sae and sae-gfx
-built with Aether 0.958.0, ae3d at `feat/batch-gltf-maps`:
+built with Aether 0.958.0, ae3d at `feat/batch-gltf-maps` (merged to main as aether-lang-dev/ae3d#1220):
 
 - the Ultra HDR image parsed on the page, the helmet and its maps loaded
   by GLTFLoader, the first picture of the helmet (above);
