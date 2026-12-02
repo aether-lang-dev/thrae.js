@@ -111,6 +111,73 @@ arrays of the wrong type, too short or sharing bytes, Math patched or
 replaced). sae-accelerators' harness/planted-drawrange.sh breaks the
 kernel and objarr:w's checks twelve ways, and the test catches each.
 
+| Function (examples/jsm/objects/MarchingCubes.js, made by its constructor) | What it does |
+|---|---|
+| `MarchingCubes.this.reset` | the field, the palette and the normal cache's first components zeroed |
+| `MarchingCubes.this.addBall` | a metaball added to the field and its colour to the palette over its box |
+| `MarchingCubes.this.addPlaneX`, `addPlaneY`, `addPlaneZ` | a plane's falloff added to the field |
+| `MarchingCubes.this.update` | the triangulation: every cell polygonized (polygonize, compNorm, VIntX/Y/Z, posnormtriv), the vertices counted |
+
+The marching cubes example's frame (sae-port/marchingcubes) is the
+examples' `MarchingCubes`, run as upstream ships it, and its methods are
+functions its constructor makes (`this.update = function () {...}`,
+closures over its tables, its scratch lists and `vertexCount`).
+sae-accelerators' marker takes them as `MarchingCubes.this.<name>`, each
+hashed with the constructor around it (so the closures its kernel
+transcribes, the tables included, are in its hash), and marks each as a
+shell route whose shell stands where the body was: `update`'s passes the
+constructor's own `scope`, `vlist`, `nlist`, `clist`, `edgeTable` and
+`triTable` to its kernel, only when `this` is that scope, and sets
+`vertexCount` from the result; there are four kernels for it, one for each
+way `enableUvs` and `enableColors` can be (each takes the arrays that way
+writes). `addBall`'s shell works out the ball's colour and box as written
+and hands the loop over the box to its kernel (Math and its sqrt checked);
+the planes' hand over their loops after the locals before them. Every
+kernel checks before it writes: the sizes and strides whole numbers,
+every index the cells reach inside the field, the cache and the palette,
+the tables (each of triTable's rows meeting -1 as the loop walks it, every
+entry before it 0 to 11), no written array sharing a byte with another;
+a store past the end of the positions, normals, uvs or colours is dropped,
+as a typed array drops it. The spec words are num, enum, ta, global and
+same, all of which sae's own dispatcher has. The frame
+(sae-accelerators' harness/marchingcubes-thrae.sh: the example's
+updateCubes on a fixed clock, then AeRenderer.render with a stand-in gfx,
+200 frames; the median of 5 runs; the hash line identical unrouted and
+routed):
+
+| ms a frame (updateCubes / with render) | unrouted | routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6), resolution 28 (the example's) | 12.73 / 12.77 | 0.28 / 0.31 | 0.26 / 0.28 |
+| Mac (M6), resolution 56 | 93.1 / 93.2 | 1.89 / 1.94 | 1.82 / 1.87 |
+| cachyos (N100), resolution 28 | 33.3 / 33.5 | 1.12 / 1.23 | 0.99 / 1.08 |
+| cachyos (N100), resolution 56 | 230.6 / 231.1 | 7.76 / 8.11 | 6.85 / 7.26 |
+
+2026-12-02. The hash lines are each machine's (`e4ccff6` and `5c4ea522` on
+the Mac, the first the same on sae's saejs; `498dd0c0` and `c72bf493` on
+cachyos), and Node's its own (`3964dbbb`, `6d835b5a`): the blobs' places
+come from Math.sin and Math.cos, which QuickJS takes from the C library
+(macOS's and glibc's differ in the last bit for some arguments) and V8
+from its own fdlibm. The kernels call neither.
+
+`marchingcubes-test.js` runs the six on small fields (129 cases): the
+example's frames at resolutions 8 to 28, 3 to 50 blobs, floors and walls,
+uvs and colours off and on and the multiColors palette, flat shading, the
+isolation varied (0, -0, NaN, infinite), balls at and past the edges,
+negative, of no strength or no subtract, coloured by a Color, an Array and
+a number, fields set by setCell (NaN, -0, infinities) and blurred, sizes 3
+to 6, positions too short for the triangles, size3, size, yd and zd that
+are not the field's; and 23 cases that must fall back (getters on size,
+field, isolation and flatShading, flatShading and enableUvs not booleans,
+a proxy material, strings for size3 and halfsize, a Float64Array field, an
+Array of positions, the normal cache, the palette or the normals sharing
+bytes with another array, a short field or palette, a negative yd, a
+fractional size2, a colour with a getter, Math.sqrt patched or Math
+replaced, one object's update called on another). sae-accelerators'
+harness/planted-marchingcubes.sh breaks the kernels and update's shell
+twenty ways, and the test catches each. Not reachable from the page's
+bundle, so not tested: a triTable edited at run time (the module exports
+it; the kernel checks it all the same).
+
 `test.js` drives the first four through `_mesh`: morphed and flat meshes of
 every shape they take, and the cases they must refuse. `instancing-test.js`
 runs `moveInstances` on small meshes: frames with the sweep off and on,
@@ -132,6 +199,8 @@ for t in ../three.js/sae-port/accel/test.js ../three.js/sae-port/accel/instancin
 NODE=node harness/instancing-thrae.sh
 BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/drawrange-test.js
 NODE=node harness/drawrange-thrae.sh
+BUNDLE=target/thrae-mc-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/marchingcubes-test.js
+NODE=node harness/marchingcubes-thrae.sh
 ```
 
 Not measured: the GPU helper's side, sae's page host (these are the
