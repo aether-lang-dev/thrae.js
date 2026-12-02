@@ -161,7 +161,7 @@ Why this shape:
     JavaScript loop each frame writing the lines' positions and colours, the
     lines geometry's drawRange the connections made; points, lines and the
     box's outline added to what is there. `AeRenderer` draws `Points` with
-    `PointsMaterial` (ae3d.batch version 8: each point a square of its size
+    `PointsMaterial` (ae3d.batch version 8, aether-lang-dev/ae3d#1226: each point a square of its size
     in pixels, attenuated or not, as a GL point is drawn), sends a
     geometry's drawRange as the part drawn (a line's or a point's mesh bare,
     its positions and colours alone, again whenever the range or its

@@ -172,7 +172,7 @@ On ae-x64 (Mesa 23.2) the numbers are cachyos's to the pixel.
 Xvfb, `SAE_DRAWRANGE_RASTER=llvmpipe`) and on ae-x64 (Ubuntu 22.04, Mesa
 23.2.1 llvmpipe under Xvfb), an 800x600 window (a 776x350 view under the
 buttons and the controls), sae and sae-gfx built with Aether 0.958.0, ae3d
-at `feat/batch-points` (ae3d.batch version 8):
+at `feat/batch-points` (ae3d.batch version 8, aether-lang-dev/ae3d#1226, not merged; sae's gfx/build.sh needs `AE3D_DIR` there till it is):
 
 - each frame three draws (the box's outline, the points, the lines), no
   error from the helper;
