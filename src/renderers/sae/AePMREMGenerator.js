@@ -12,8 +12,11 @@
 // AeRenderer sends its source scene's lights and draws once, with its
 // sigma, near, far and options (size, position), and ae3d draws the scene
 // into a cube and filters it into the PMREM as three.js's PMREMGenerator
-// does (ae3d.batch version 6). fromEquirectangular and fromCubemap are not
-// made yet: AeRenderer says so once and lights the scene without them.
+// does (ae3d.batch version 6). One from fromEquirectangular is made of its
+// texture (ae3d.batch version 7): AeRenderer sends the texture and ae3d
+// draws it into a cube as three.js's PMREMGenerator does, then filters it
+// the same way. fromCubemap is not made yet: AeRenderer says so once and
+// lights the scene without it.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 

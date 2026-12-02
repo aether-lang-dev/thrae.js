@@ -1,0 +1,185 @@
+// three.js's glTF loader example as a sae page (page/index.ts), drawn: the
+// Damaged Helmet with its five maps (colour, normal, metalness and
+// roughness, occlusion, emissive), lit by and set against an Ultra HDR
+// image (UltraHDRLoader's file, decoded by the GPU helper into three.js's
+// PMREM and the background's cube), ACES Filmic, the camera on OrbitControls
+// with damping. Held to: the batches (one draw, six textures, two
+// environments, the background, no error), a drag over the view turning
+// the camera and the turn carrying on after it (damping), a wheel step
+// dollying it, a reference pose whose every pixel is held to three.js's own
+// WebGLRenderer's picture of it (reference/check.py: the whole picture to
+// three-WxH.png, three.js on SwiftShader, as the earlier pages' references
+// are drawn; with SAE_HELMET_RASTER=llvmpipe, on the Mesa 26.3 llvmpipe that
+// drew three-WxH-llvmpipe.png, the helmet's pixels on their own too; the
+// helmet's numbers printed either way: README, "Held to three.js's
+// picture"), and the background blurred (backgroundBlurriness 0.5, the
+// slider) held to three.js's picture of that. The pixels go to
+// SAE_HELMET_GRID (default out/helmet_pose_grid.txt here) and
+// out/helmet_blur_grid.txt; SAE_HELMET_DIR is this directory (default
+// "."). Run with sae's harness, from sae's checkout, after gfx/build.sh
+// (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/helmet/spec_helmet.ae ~/scm/three.js/sae-port/helmet/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's every pixel written to `out`; its line count checked.
+grid_to_(pw: int, ph: int, out: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "the pixels written to ${out}")
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's glTF loader example on sae, drawn by the GPU helper") {
+        spec.it("draws the Damaged Helmet's maps under an Ultra HDR environment, turns with damped OrbitControls, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("helmet hdr: ", 120), "the Ultra HDR image parsed on the page")
+            println("  helmet hdr: ${b.console_after("helmet hdr: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("helmet model: 6 maps", 300), "the helmet and its maps loaded by GLTFLoader")
+            // The view follows the window: a new gfx scene, its images
+            // decoded and its environments made again.
+            vw = 776
+            vh = 410
+            if b.wait_for_console_secs("helmet view ", 60) == 1 {
+                vw, vh = size_(b.console_after("helmet view ", b.console_count("helmet view ")))
+            }
+            spec.assert_true(b.wait_for_console_secs("helmet first picture at ${vw}x${vh}: ", 900), "the helper decoded the images, made the environments and drew the helmet")
+            println("  helmet first picture at ${vw}x${vh}: ${b.console_after("helmet first picture at ${vw}x${vh}: ", 1)}")
+            n60 = b.console_count("helmet frame ") + 1
+            spec.assert_true(b.wait_for_console_n_secs("helmet frame ", n60, 300), "running")
+            frame = b.console_after("helmet frame ", n60)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 1, environments 2, background an environment, textures 6,") == 1,
+                "one draw, the PMREM and the background's cube, the background drawn, six textures (the HDR image and the helmet's five)")
+
+            first = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000, "the picture read")
+
+            // A drag across the view: OrbitControls turn the camera, and
+            // with damping the turn carries on after the drag ends.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("helmet camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("helmet camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "-1.633, 0.543, 2.439") == 0, "the drag turned the camera from where the example puts it")
+            sleep(1500)
+            p1 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 != first, "the turned camera's picture is a new one")
+            sleep(3000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p2 != p1, "damping carries the turn on after the drag")
+
+            // A wheel step: the camera dollies.
+            b.vg_scroll(0, 0 - 3)
+            spec.assert_true(b.wait_for_console_n_secs("helmet camera at ", 2, 10), "the wheel step reached OrbitControls")
+            dollied = b.console_after("helmet camera at ", 2)
+            println("  wheel: camera at ${dollied}")
+            spec.assert_true(dollied != turned, "the wheel step moved the camera")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_HELMET_DIR")
+            if dir == null || dir == "" { dir = "." }
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("helmet pose at ", 120), "the pose held and drawn")
+            line = b.console_after("helmet pose at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, "camera -1.6326, 0.5434, 2.4392;") == 1, "the camera where fitCameraToSelection put it")
+            spec.assert_true(string.contains(line, " 1 draws, 6 textures, 2 environments, background an environment") == 1,
+                "one draw, six textures, two environments, the background")
+            sleep(1000)
+            out = os.getenv("SAE_HELMET_GRID")
+            if out == null || out == "" { out = "out/helmet_pose_grid.txt" }
+            grid_to_(pw, ph, out)
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/helmet-sae-window.png"
+            view = "out/helmet-sae-view.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            rc1 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${win}")
+            spec.assert_true(rc1 == 0, "${win} is a non-empty PNG")
+            rc2 = os.system("python3 -I ${dir}/../grid2png.py ${out} ${view}")
+            rc3 = os.system("python3 -I ${dir}/../grid2png.py --is-png ${view}")
+            spec.assert_true(rc2 == 0 && rc3 == 0, "${view} written, a non-empty PNG")
+            // The whole picture is held to three.js on SwiftShader, as the
+            // earlier pages' are; the helmet's pixels to three.js drawn by
+            // the rasteriser the helper draws on, when the lane says it has
+            // that one (SAE_HELMET_RASTER=llvmpipe: Mesa 26.3's, the one
+            // reference/three-WxH-llvmpipe.png was drawn by), and are printed
+            // against both otherwise (README, "Held to three.js's picture").
+            ref = "${dir}/reference/three-${pw}x${ph}.png"
+            flat = "${dir}/reference/three-${pw}x${ph}-flat.png"
+            lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe.png"
+            lflat = "${dir}/reference/three-${pw}x${ph}-llvmpipe-flat.png"
+            raster = os.getenv("SAE_HELMET_RASTER")
+            if raster == null { raster = "" }
+            if fs.exists(ref) == 1 && fs.exists(flat) == 1 {
+                println("  held to three.js on SwiftShader, the whole picture:")
+                rcw = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} out/helmet_diff.png")
+                spec.assert_true(rcw == 0, "the pose's whole picture as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py --whole)")
+                println("  and the helmet's pixels, not held (two rasterisers differ there: README):")
+                _rh = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${flat}")
+            } else {
+                println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+            }
+            if fs.exists(lref) == 1 && fs.exists(lflat) == 1 {
+                println("  three.js on Mesa 26.3's llvmpipe:")
+                rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lflat} out/helmet_diff_llvmpipe.png")
+                if raster == "llvmpipe" {
+                    spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it on the same llvmpipe, the helmet's pixels too (reference/check.py)")
+                } else {
+                    println("  (not held here: SAE_HELMET_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+                }
+            }
+
+            // The background blurred: backgroundBlurriness 0.5, read from
+            // the PMREM at roughnessToMip of it.
+            b.slide_to(50)
+            spec.assert_true(b.wait_for_console_secs("helmet blurriness 0.5 shown", 60), "the background blurred and drawn")
+            sleep(1000)
+            blurred = "out/helmet_blur_grid.txt"
+            grid_to_(pw, ph, blurred)
+            bref = "${dir}/reference/three-${pw}x${ph}-blur.png"
+            lbref = "${dir}/reference/three-${pw}x${ph}-llvmpipe-blur.png"
+            if fs.exists(bref) == 1 {
+                rcs = os.system("python3 -I ${dir}/reference/check.py --whole ${blurred} ${bref} out/helmet_blur_diff.png")
+                spec.assert_true(rcs == 0, "the blurred background as three.js draws it on SwiftShader (reference/check.py --whole)")
+            }
+            if fs.exists(lbref) == 1 && raster == "llvmpipe" {
+                rcb = os.system("python3 -I ${dir}/reference/check.py --whole ${blurred} ${lbref} out/helmet_blur_diff_llvmpipe.png")
+                spec.assert_true(rcb == 0, "the blurred background as three.js draws it on the same llvmpipe (reference/check.py --whole)")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

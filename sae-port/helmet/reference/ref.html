@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_loader_gltf), the
+  Damaged Helmet from this checkout's examples/models (GLTFLoader), lit by
+  and set against royal_esplanade_2k.hdr.jpg (UltraHDRLoader, as
+  scene.environment and scene.background), ACESFilmicToneMapping, the
+  camera where the example's fitCameraToSelection puts it, at ?w=&h=
+  pixels, without antialiasing (ae3d's canvas has none yet). It is drawn
+  three times: the pose; the pose without the helmet (the background
+  alone), so check.py can find the helmet's pixels; and the pose with
+  scene.backgroundBlurriness BLUR (the example's slider). The canvases' PNGs
+  are posted to make_ref.sh's server (/result?name=...), which holds the
+  page's load open (wait.png) till the last one comes, with the GPU that
+  drew them (WEBGL_debug_renderer_info). MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; } img { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<img src="/wait.png" alt="">
+	<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+		import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+		import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 410 );
+		const BLUR = 0.5;
+
+		const say = ( id, text ) => fetch( '/result?name=' + id, { method: 'POST', body: text } );
+
+		const camera = new THREE.PerspectiveCamera( 45, W / H, 0.25, 20 );
+		camera.position.set( - 1.8, 0.6, 2.7 );
+
+		const scene = new THREE.Scene();
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		renderer.toneMapping = THREE.ACESFilmicToneMapping;
+		document.body.appendChild( renderer.domElement );
+
+		const controls = new OrbitControls( camera, renderer.domElement );
+		controls.enableDamping = true;
+		controls.minDistance = 2;
+		controls.maxDistance = 10;
+		controls.target.set( 0, 0, - 0.2 );
+		controls.update();
+
+		const texture = await new UltraHDRLoader().setPath( '../../../examples/textures/equirectangular/' ).loadAsync( 'royal_esplanade_2k.hdr.jpg' );
+		texture.mapping = THREE.EquirectangularReflectionMapping;
+		scene.background = texture;
+		scene.environment = texture;
+
+		const gltf = await new GLTFLoader().loadAsync( '../../../examples/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf' );
+		const model = gltf.scene;
+		scene.add( model );
+
+		// The example's fitCameraToSelection.
+		const box = new THREE.Box3();
+		box.setFromObject( model );
+		const size = box.getSize( new THREE.Vector3() );
+		const center = box.getCenter( new THREE.Vector3() );
+		const maxSize = Math.max( size.x, size.y, size.z );
+		const fitHeightDistance = maxSize / ( 2 * Math.tan( Math.PI * camera.fov / 360 ) );
+		const distance = 1.3 * fitHeightDistance;
+		const direction = controls.target.clone().sub( camera.position ).normalize().multiplyScalar( distance );
+		controls.maxDistance = distance * 10;
+		controls.minDistance = distance / 10;
+		controls.target.copy( center );
+		camera.near = distance / 100;
+		camera.far = distance * 100;
+		camera.updateProjectionMatrix();
+		camera.position.copy( controls.target ).sub( direction );
+		controls.update();
+
+		const shot = ( id ) => {
+
+			controls.update();
+			renderer.render( scene, camera );
+			return say( id, renderer.domElement.toDataURL( 'image/png' ) );
+
+		};
+
+		const gl = renderer.getContext();
+		const info = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		await say( 'gpu', info ? gl.getParameter( info.UNMASKED_RENDERER_WEBGL ) : 'unknown' );
+		const p = camera.position;
+		await say( 'camera', `${p.x} ${p.y} ${p.z} ${camera.near} ${camera.far}` );
+		await shot( 'pose' );
+		model.visible = false;
+		await shot( 'flat' );
+		model.visible = true;
+		scene.backgroundBlurriness = BLUR;
+		await shot( 'blur' );
+		await say( 'done', '' );
+	</script>
+</body>
+</html>

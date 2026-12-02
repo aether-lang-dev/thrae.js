@@ -132,11 +132,37 @@ Why this shape:
    lights_fragment_maps does. The stand-in lights are gone; the reference
    pose is held to `WebGLRenderer`'s picture with the environment (README).
 
+10. The glTF loader example (2026-12-02, `sae-port/helmet/`):
+    `webgl_loader_gltf`, the Damaged Helmet (this checkout's copy, loaded by
+    three.js's own `GLTFLoader`) lit by and set against
+    `royal_esplanade_2k.hdr.jpg`, an Ultra HDR image, as `scene.environment`
+    and `scene.background`, `ACESFilmicToneMapping`, `OrbitControls` with
+    damping. `AeRenderer` sends the standard material's whole map set as a
+    glTF has it: its colour map, a tangent-space normal map (its frame made
+    from the screen derivatives, three.js's `getTangentFrame`, the mesh
+    having no tangents), the metalness and roughness maps, an ambient
+    occlusion map and an emissive map, each with its own uv matrix, its
+    images flipped as `flipY` false asks and held at their edges as their
+    wrapping asks (ae3d.batch version 7, aether-lang-dev/ae3d#1220). `AeUltraHDRLoader` is three.js's
+    `UltraHDRLoader` with its parse kept and its decoding left to the GPU
+    helper (a page has no `createImageBitmap` or canvas), which decodes the
+    two JPEGs and works out the light as the loader does. ae3d makes the
+    image's PMREM as `PMREMGenerator.fromEquirectangular` makes it, and the
+    plain cube `WebGLCubeRenderTarget.fromEquirectangularTexture` makes for
+    a sharp background, and draws the background first as three.js's
+    `backgroundCube` material does, from the PMREM at the
+    `backgroundBlurriness` slider's roughness. Its reference pose is held
+    to `WebGLRenderer`'s picture of it (README: the helmet's normal-mapped
+    metal is where two rasterisers part).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
-decision, and ae3d's motion code is Nic's); environment maps from a
-texture (`fromEquirectangular`, `fromCubemap`, a material's own `envMap`,
-a PMREM as the background), the standard material's texture maps
-(`webgl_loader_gltf`); a general answer for `ShaderMaterial` (the sky's
-mark is one shader's copy).
-A mesh's vertex colours still ride in ae3d's
-vertex's uv, so a mesh with both colours and a map draws the map alone.
+decision, and ae3d's motion code is Nic's); `fromCubemap` and cube
+textures (`CubeTextureLoader`) as an environment or a background, a
+material's own `envMap`; a geometry's own tangents (`USE_TANGENT`) and a
+second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
+and displacement maps; `MeshPhysicalMaterial` (clearcoat, sheen,
+transmission, iridescence: the glTF extensions); the glTF compression
+decoders (Draco, meshopt, KTX2); a general answer for `ShaderMaterial` (the
+sky's mark is one shader's copy). A mesh's vertex colours still ride in
+ae3d's vertex's uv, so a mesh with both colours and a map draws the map
+alone.

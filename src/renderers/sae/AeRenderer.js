@@ -5,13 +5,15 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 6 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 7 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
-// roughness, metalness, emissive, opacity, vertex colours and colour map),
-// MeshLambertMaterial (its colour, emissive, opacity, vertex colours and
-// colour map), MeshPhongMaterial (the Lambert's, with its specular and
+// roughness, metalness, emissive, opacity, vertex colours, colour map,
+// tangent-space normal map, roughness and metalness maps, ambient
+// occlusion map and emissive map), MeshLambertMaterial (its colour,
+// emissive, opacity, vertex colours, colour, normal, occlusion and
+// emissive maps), MeshPhongMaterial (the Lambert's, with its specular and
 // shininess) or MeshBasicMaterial (its colour, opacity, vertex colours and
 // colour map, wireframe too), any of the four with an alpha map and an
 // alphaTest (shadows cut by them too), front, back or both sides, indexed
@@ -20,7 +22,8 @@
 // SpotLights (a SpotLight's map projected) and two PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
 // shadows from two of them when shadowMap.enabled (a PointLight's on all
-// six faces of its cube), NeutralToneMapping and a linear Fog. An
+// six faces of its cube), NeutralToneMapping or ACESFilmicToneMapping and
+// a linear Fog. An
 // InstancedMesh is one draw of its first `count` instances: its
 // instanceMatrix and instanceColor go in the batch as an instance set
 // (ae3d keeps it), sent again only when one of them changes (its version,
@@ -30,7 +33,17 @@
 // draws with its blur, near and far, and ae3d makes three.js's PMREM of it
 // and lights the standard, Lambert and Phong materials by it as three.js
 // does (its irradiance, and the standard's radiance), through the scene's
-// environmentIntensity and environmentRotation. Things
+// environmentIntensity and environmentRotation. So is an equirectangular
+// texture's PMREM (a scene.environment that is a texture of
+// EquirectangularReflectionMapping, which three.js makes a PMREM of
+// itself, or AePMREMGenerator.fromEquirectangular's): the texture is sent
+// (an Ultra HDR image's file, AeUltraHDRLoader's, for the GPU helper to
+// decode) and ae3d makes its PMREM. A scene.background that is such a
+// texture is drawn as three.js's WebGLBackground draws it: with
+// backgroundBlurriness 0 from a plain cube of it (image.height a side, as
+// WebGLCubeRenderTarget.fromEquirectangularTexture makes it), else from
+// its PMREM at roughnessToMip of the blurriness, through the scene's
+// backgroundIntensity and backgroundRotation. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -43,12 +56,18 @@
 // - lines: a Line's or LineLoop's points made pairs, and a wireframe
 //   material's triangles made their edges, as WebGLGeometries makes them.
 //
-// A colour map is sent as its image file's bytes (AeTextureLoader's
+// A map is sent as its image file's bytes (AeTextureLoader's
 // texture.image.aeBytes), once and again when its version changes, and the
-// GPU helper decodes it; the map's uv matrix (its offset, repeat, rotation
-// and centre) goes with each draw. A DataTexture of RGBA bytes (a page has
-// no canvas to draw a CanvasTexture on) is sent as those bytes in an
-// uncompressed TGA made here. A map magnified by NearestFilter is read so. A mesh's vertex colours and a map are not
+// GPU helper decodes it; each map's uv matrix (its offset, repeat, rotation
+// and centre) goes with each draw, and every map reads the mesh's one uv
+// (three.js's channel 0; a map on another channel is left out). A
+// DataTexture of RGBA bytes (a page has no canvas to draw a CanvasTexture
+// on) is sent as those bytes in an uncompressed TGA made here. A map
+// magnified by NearestFilter is read so, one with flipY false (a glTF's,
+// GLTFLoader's) flipped, one of ClampToEdgeWrapping held at its edges. A
+// normal map's frame is made from the screen derivatives, as three.js
+// makes it for a geometry without tangents (one with tangents is drawn so
+// too, with a warning). A mesh's vertex colours and a map are not
 // drawn together yet (ae3d's vertex carries the one in the other's place).
 //
 // A ShaderMaterial is drawn only where ae3d has a copy of its shaders,
@@ -58,7 +77,7 @@
 // bottomColor, offset, exponent); its GLSL is not read. A general answer
 // for ShaderMaterial (its GLSL taken apart, or a quote shader the page
 // names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
-// groups, drawRange, an environment map that is not a PMREM of a scene, a
+// groups, drawRange, a cube texture as an environment or background, a
 // material's own envMap) is skipped or left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
@@ -67,15 +86,30 @@ import { Color } from '../../math/Color.js';
 import { Vector3 } from '../../math/Vector3.js';
 import { Matrix4 } from '../../math/Matrix4.js';
 import { Matrix3 } from '../../math/Matrix3.js';
-import { DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, PCFShadowMap, LinearFilter, NearestFilter, RGBAFormat, UnsignedByteType } from '../../constants.js';
+import { ColorManagement } from '../../math/ColorManagement.js';
+import {
+	DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, ACESFilmicToneMapping, PCFShadowMap, LinearFilter, NearestFilter,
+	RGBAFormat, UnsignedByteType, HalfFloatType, ClampToEdgeWrapping, MirroredRepeatWrapping, TangentSpaceNormalMap, SRGBTransfer,
+	EquirectangularReflectionMapping
+} from '../../constants.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 6;
+const VERSION = 7;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 48;
-const ENV_HEAD_WORDS = 11;
+const DRAW_WORDS = 86;
+const ENV_HEAD_WORDS = 13;
 const ENV_SCENE_WORDS = 11;
+const BACKGROUND_WORDS = 13;
+const GAIN_WORDS = 11;
+const ENV_PMREM = 0;
+const ENV_CUBE = 1;
+const MAX_CUBE_SIDE = 1024;
+const BACKGROUND_NO_TONE = 1;
+const TONE_NEUTRAL = 1;
+const TONE_ACES = 2;
+const ENV_OF_TEXTURE = 0x20000000; // an environment made of a texture: its PMREM's id is this + the texture's,
+const CUBE_OF_TEXTURE = 0x30000000; //   its plain cube's this + the texture's
 const INSTANCE_MATRICES = 1;
 const INSTANCE_COLOURS = 2;
 const MATERIAL_NORMAL = 1;
@@ -87,6 +121,11 @@ const MATERIAL_PHONG = 6;
 const TEXTURE_SRGB = 1;
 const TEXTURE_LINEAR = 2;
 const TEXTURE_NEAREST = 4;
+const TEXTURE_FLIP = 8;
+const TEXTURE_GAIN_MAP = 16;
+const TEXTURE_HALF = 32;
+const TEXTURE_CLAMP_S = 64;
+const TEXTURE_CLAMP_T = 128;
 const FLAG_DOUBLE_SIDE = 1;
 const FLAG_MESH_COLOURS = 2;
 const FLAG_BACK_SIDE = 4;
@@ -109,6 +148,8 @@ const _vp = new Matrix4();
 const DERIVED_IDS = 0x40000000; // a mesh made here from a geometry (morphed or unshared): one an object
 
 const IDENTITY3 = [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ];
+const NO_MORE = [ 0, 0, 0, 0, 0 ];
+const MORE_AT = [ 48, 57, 64, 71, 79 ]; // where each of MAPS starts in a draw
 
 const _rgb = { r: 0, g: 0, b: 0 };
 const _from = new Vector3();
@@ -116,6 +157,7 @@ const _to = new Vector3();
 const _origin = new Vector3();
 const _rotation4 = new Matrix4();
 const _rotation3 = new Matrix3();
+const MAPS = [ 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap' ]; // the draw's words 48 to 85, in order
 
 class AeRenderer {
 
@@ -147,12 +189,14 @@ class AeRenderer {
 		this._textures = new Map(); // texture id -> the version sent
 		this._texturesFreed = [];
 		this._envs = new Map(); // a PMREM texture -> its environment's id, sent
+		this._envsOf = new Map(); // an equirectangular texture -> { pmrem, cube }: its environments' ids, sent
 		this._envsFreed = [];
 		this._warned = new Set();
 		this._loop = null;
 		this._onDispose = ( event ) => this._geometryGone( event.target );
 		this._onTextureDispose = ( event ) => this._textureGone( event.target );
 		this._onEnvironmentDispose = ( event ) => this._environmentGone( event.target );
+		this._onEquirectDispose = ( event ) => this._equirectGone( event.target );
 
 	}
 
@@ -171,6 +215,7 @@ class AeRenderer {
 		this._textures.clear();
 		this._texturesFreed.length = 0;
 		this._envs.clear();
+		this._envsOf.clear();
 		this._envsFreed.length = 0;
 
 	}
@@ -249,7 +294,9 @@ class AeRenderer {
 		// The scene's environment (scene.environment): a PMREM of a scene
 		// (AePMREMGenerator.fromScene's), sent once with that scene's lights
 		// and draws for ae3d to make as three.js makes it; its meshes,
-		// textures and instance sets go in this batch with the frame's.
+		// textures and instance sets go in this batch with the frame's. Or
+		// a PMREM of an equirectangular texture (the texture itself, which
+		// three.js makes a PMREM of, or AePMREMGenerator.fromEquirectangular's).
 		const envs = [];
 		let environment = 0;
 		const pmrem = scene.environment;
@@ -259,18 +306,60 @@ class AeRenderer {
 
 				environment = this._environment( pmrem, envs, textures, meshes, sets, seenDerived, seenSets );
 
+			} else if ( pmrem.isAePMREM === true && pmrem.aeSource && pmrem.aeSource.equirectangular ) {
+
+				environment = this._equirect( pmrem.aeSource.equirectangular, ENV_PMREM, envs, textures, pmrem );
+
+			} else if ( pmrem.isTexture === true && pmrem.mapping === EquirectangularReflectionMapping ) {
+
+				environment = this._equirect( pmrem, ENV_PMREM, envs, textures, null );
+
 			} else {
 
-				this._warn( 'scene.environment that is not AePMREMGenerator.fromScene\'s' );
+				this._warn( 'scene.environment that is not a PMREM of a scene or an equirectangular texture' );
 
 			}
 
 		}
 
-		const background = scene.background && scene.background.isColor ? scene.background : null;
+		// The scene's background: a colour (the clear colour), or an
+		// environment drawn first, as WebGLBackground draws one.
+		const sb = scene.background;
+		const background = sb && sb.isColor ? sb : null;
+		const back = { id: 0, flags: 0, blur: 0 };
+		if ( sb && ! sb.isColor ) {
+
+			const blur = Math.min( Math.max( scene.backgroundBlurriness, 0 ), 1 );
+			if ( sb.isAePMREM === true && sb.aeSource && sb.aeSource.scene ) {
+
+				back.id = this._environment( sb, envs, textures, meshes, sets, seenDerived, seenSets );
+				back.blur = blur;
+
+			} else if ( sb.isTexture === true && sb.mapping === EquirectangularReflectionMapping ) {
+
+				// WebGLEnvironments: its PMREM to be blurred, else a plain cube.
+				back.id = this._equirect( sb, blur > 0 ? ENV_PMREM : ENV_CUBE, envs, textures, null );
+				back.blur = blur;
+				if ( ColorManagement.getTransfer( sb.colorSpace ) === SRGBTransfer ) back.flags = BACKGROUND_NO_TONE;
+
+			} else {
+
+				this._warn( 'scene.background that is not a colour, a PMREM of a scene or an equirectangular texture' );
+
+			}
+
+			if ( back.id === 0 ) {
+
+				back.blur = 0;
+				back.flags = 0;
+
+			}
+
+		}
+
 		if ( scene.fog && ! scene.fog.isFog ) this._warn( 'FogExp2' );
-		if ( this.toneMapping !== NoToneMapping && this.toneMapping !== NeutralToneMapping ) this._warn( 'a tone mapping other than NeutralToneMapping' );
-		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), sets, envs, environment, scene, draws, background, scene.fog && scene.fog.isFog ? scene.fog : null );
+		if ( this.toneMapping !== NoToneMapping && this.toneMapping !== NeutralToneMapping && this.toneMapping !== ACESFilmicToneMapping ) this._warn( 'a tone mapping other than NeutralToneMapping or ACESFilmicToneMapping' );
+		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), sets, envs, environment, scene, draws, background, scene.fog && scene.fog.isFog ? scene.fog : null, back );
 		this.gfx.submit( this.handle, new Uint8Array( batch ) );
 		this.info.frame ++;
 		this.info.meshes = this._sent.size;
@@ -286,7 +375,8 @@ class AeRenderer {
 		this._texturesFreed.length = 0;
 		this._setsFreed.length = 0;
 		this._envsFreed.length = 0;
-		this.info.environments = this._envs.size;
+		this.info.environments = this._envs.size + [ ...this._envsOf.values() ].filter( ( v ) => typeof v === 'object' ).reduce( ( n, v ) => n + ( v.pmrem >= 0 ? 1 : 0 ) + ( v.cube >= 0 ? 1 : 0 ), 0 );
+		this.info.background = back.id;
 		this.info.environmentsSent = envs.length;
 		return batch;
 
@@ -396,7 +486,7 @@ class AeRenderer {
 		}
 
 		const kind = sky ? MATERIAL_SKY : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : phong ? MATERIAL_PHONG : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
-		if ( kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ) this._mapsWarned( material );
+		if ( kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ) this._mapsWarned( material, kind );
 
 		const geometry = object.geometry;
 		const position = geometry.attributes.position;
@@ -407,11 +497,34 @@ class AeRenderer {
 		const shape = lines ? ( object.isLineSegments ? 'segments' : object.isLineLoop ? 'loop' : 'strip' ) : ( basic && material.wireframe === true ? 'wireframe' : '' );
 		if ( ! lines && material.wireframe === true && ! basic ) this._warn( material.type + ' wireframe' );
 		let coloured = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY && material.vertexColors === true && geometry.attributes.color !== undefined;
-		const map = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ? this._map( material.map, w.textures ) : 0;
-		const alphaMap = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ? this._map( material.alphaMap, w.textures ) : 0;
-		if ( ( map !== 0 || alphaMap !== 0 ) && coloured ) {
+		const plain = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY;
+		const map = plain ? this._map( this._uv0( material.map ), w.textures ) : 0;
+		const alphaMap = plain ? this._map( this._uv0( material.alphaMap ), w.textures ) : 0;
+		// The lit materials' other maps (MAPS' order), each on the mesh's uv.
+		const more = [ 0, 0, 0, 0, 0 ];
+		if ( kind === MATERIAL_STANDARD || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ) {
 
-			this._warn( 'vertex colours with a map or an alpha map (the map is drawn)' );
+			for ( let k = 0; k < MAPS.length; k ++ ) {
+
+				const texture = material[ MAPS[ k ] ];
+				if ( ! texture ) continue;
+				if ( k === 0 && material.normalMapType !== TangentSpaceNormalMap ) {
+
+					this._warn( 'an object-space normal map' );
+					continue;
+
+				}
+
+				if ( k === 0 && geometry.attributes.tangent !== undefined ) this._warn( "a geometry's tangents (its normal map's frame is made from the screen derivatives)" );
+				more[ k ] = this._map( this._uv0( texture ), w.textures );
+
+			}
+
+		}
+
+		if ( ( map !== 0 || alphaMap !== 0 || more.some( ( m ) => m !== 0 ) ) && coloured ) {
+
+			this._warn( 'vertex colours with a map (the map is drawn)' );
 			coloured = false;
 
 		}
@@ -450,7 +563,7 @@ class AeRenderer {
 		}
 
 		const set = object.isInstancedMesh ? this._set( object, w.sets, w.seenSets ) : null;
-		w.draws.push( { id, object, material, kind, coloured, map, alphaMap, lines: shape !== '', set } );
+		w.draws.push( { id, object, material, kind, coloured, map, alphaMap, more, lines: shape !== '', set } );
 
 
 	}
@@ -488,14 +601,90 @@ class AeRenderer {
 		if ( scene.background && ! scene.background.isColor ) this._warn( "an environment's scene's background that is not a colour" );
 		if ( scene.fog ) this._warn( "an environment's scene's fog" );
 		const position = source.options.position || _origin;
-		envs.push( { id, side, sigma: pmrem.aeSigma || 0, near: source.near, far: source.far, position, clear, lights: w.lights, draws: w.draws } );
+		envs.push( { id, side, sigma: pmrem.aeSigma || 0, near: source.near, far: source.far, position, clear, source: 0, kind: ENV_PMREM, lights: w.lights, draws: w.draws } );
 		return id;
+
+	}
+
+	// An equirectangular texture's environment of `kind` (its PMREM, or a
+	// plain cube for a sharp background): its id, the texture queued as a
+	// map is, the environment queued to be made the first time it is seen
+	// (again when the texture's version moves). `owner`: the
+	// AePMREMGenerator texture it stands for (its id the environment's),
+	// or null for the one three.js makes of the texture itself. 0 while the
+	// texture's file has not come.
+	_equirect( texture, kind, envs, textures, owner ) {
+
+		const map = this._map( texture, textures );
+		if ( map === 0 ) return 0;
+		const image = texture.image;
+		let side;
+		if ( kind === ENV_PMREM ) {
+
+			// PMREMGenerator's cubeSize: the width over 4, a power of two,
+			// 64 to 512 here.
+			side = Math.min( 512, Math.max( 64, Math.pow( 2, Math.floor( Math.log2( Math.max( 1, image.width / 4 ) ) ) ) ) );
+			if ( image.width / 4 > 1024 ) this._warn( 'an equirectangular PMREM over 512 a side (made 512)' );
+
+		} else {
+
+			// WebGLCubeRenderTarget's size: the height (a power of two here,
+			// at most 1024).
+			side = Math.min( MAX_CUBE_SIDE, Math.max( 16, Math.pow( 2, Math.floor( Math.log2( Math.max( 1, image.height ) ) ) ) ) );
+			if ( side !== image.height ) this._warn( 'a background cube not ' + image.height + ' a side (made ' + side + ')' );
+
+		}
+
+		let id;
+		if ( owner !== null ) {
+
+			id = owner.id + 1;
+			const sent = this._envsOf.get( owner );
+			if ( sent === texture.version ) return id;
+			if ( sent === undefined ) owner.addEventListener( 'dispose', this._onEnvironmentDispose );
+			this._envsOf.set( owner, texture.version );
+			this._envs.set( owner, id );
+
+		} else {
+
+			id = ( kind === ENV_PMREM ? ENV_OF_TEXTURE : CUBE_OF_TEXTURE ) + texture.id;
+			let made = this._envsOf.get( texture );
+			if ( made === undefined ) {
+
+				made = { pmrem: - 1, cube: - 1 };
+				this._envsOf.set( texture, made );
+				texture.addEventListener( 'dispose', this._onEquirectDispose );
+
+			}
+
+			const key = kind === ENV_PMREM ? 'pmrem' : 'cube';
+			if ( made[ key ] === texture.version ) return id;
+			made[ key ] = texture.version;
+
+		}
+
+		const gone = this._envsFreed.indexOf( id );
+		if ( gone >= 0 ) this._envsFreed.splice( gone, 1 );
+		envs.push( { id, side, source: map, kind, lights: [], draws: [] } );
+		return id;
+
+	}
+
+	_equirectGone( texture ) {
+
+		texture.removeEventListener( 'dispose', this._onEquirectDispose );
+		const made = this._envsOf.get( texture );
+		if ( made === undefined ) return;
+		this._envsOf.delete( texture );
+		if ( made.pmrem >= 0 ) this._envsFreed.push( ENV_OF_TEXTURE + texture.id );
+		if ( made.cube >= 0 ) this._envsFreed.push( CUBE_OF_TEXTURE + texture.id );
 
 	}
 
 	_environmentGone( pmrem ) {
 
 		pmrem.removeEventListener( 'dispose', this._onEnvironmentDispose );
+		this._envsOf.delete( pmrem );
 		const id = this._envs.get( pmrem );
 		if ( id !== undefined ) {
 
@@ -572,7 +761,6 @@ class AeRenderer {
 
 		}
 
-		if ( texture.flipY === false && ! texture.isDataTexture ) this._warn( 'a map with flipY false' );
 		const id = texture.id + 1;
 		const sent = this._textures.get( id );
 		if ( sent !== texture.version ) {
@@ -638,13 +826,31 @@ class AeRenderer {
 
 	}
 
-	_mapsWarned( material ) {
+	_mapsWarned( material, kind ) {
 
-		for ( const map of [ 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'lightMap', 'bumpMap', 'displacementMap', 'specularMap', 'envMap' ] ) {
+		const not = [ 'lightMap', 'bumpMap', 'displacementMap', 'specularMap', 'envMap' ];
+		if ( kind === MATERIAL_BASIC ) not.push( 'aoMap' );
+		for ( const map of not ) {
 
 			if ( material[ map ] ) this._warn( material.type + "'s " + map );
 
 		}
+
+	}
+
+	// A map read on the mesh's one uv (three.js's channel 0), or null with
+	// a warning once for one on another.
+	_uv0( texture ) {
+
+		if ( ! texture ) return null;
+		if ( texture.channel !== 0 ) {
+
+			this._warn( 'a map on uv channel ' + texture.channel );
+			return null;
+
+		}
+
+		return texture;
 
 	}
 
@@ -875,13 +1081,31 @@ class AeRenderer {
 
 		}
 
+		// The other maps (version 7): each its texture's id and its uv
+		// matrix's rows (normalMapTransform and the rest, each map's own);
+		// the normal map's scale, the occlusion map's intensity.
+		const more = d.more || NO_MORE;
+		for ( let k = 0; k < MAPS.length; k ++ ) {
+
+			const m = MORE_AT[ k ];
+			u[ at + m ] = more[ k ];
+			const e = more[ k ] !== 0 ? material[ MAPS[ k ] ].matrix.elements : IDENTITY3;
+			f[ at + m + 1 ] = e[ 0 ]; f[ at + m + 2 ] = e[ 3 ]; f[ at + m + 3 ] = e[ 6 ];
+			f[ at + m + 4 ] = e[ 1 ]; f[ at + m + 5 ] = e[ 4 ]; f[ at + m + 6 ] = e[ 7 ];
+
+		}
+
+		f[ at + 55 ] = more[ 0 ] !== 0 ? material.normalScale.x : 1;
+		f[ at + 56 ] = more[ 0 ] !== 0 ? material.normalScale.y : 1;
+		f[ at + 78 ] = more[ 3 ] !== 0 ? material.aoMapIntensity : 1;
+
 	}
 
-	// One batch, ae3d.batch's layout version 6, all 32-bit little-endian words.
-	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog ) {
+	// One batch, ae3d.batch's layout version 7, all 32-bit little-endian words.
+	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
-		for ( const t of textures ) words += 3 + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
+		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
@@ -898,7 +1122,7 @@ class AeRenderer {
 
 		words += 1 + this._setsFreed.length + 1;
 		for ( const e of envs ) words += ENV_HEAD_WORDS + 1 + e.lights.length * LIGHT_WORDS + 1 + e.draws.length * DRAW_WORDS;
-		words += 1 + this._envsFreed.length + ENV_SCENE_WORDS + 1 + draws.length * DRAW_WORDS;
+		words += 1 + this._envsFreed.length + ENV_SCENE_WORDS + BACKGROUND_WORDS + 1 + draws.length * DRAW_WORDS;
 		const buffer = new ArrayBuffer( words * 4 );
 		const u = new Uint32Array( buffer );
 		const f = new Float32Array( buffer );
@@ -912,7 +1136,7 @@ class AeRenderer {
 		f[ 36 ] = _rgb.r; f[ 37 ] = _rgb.g; f[ 38 ] = _rgb.b; f[ 39 ] = background ? 1 : this._clearAlpha;
 		// The tone mapping and its exposure; the fog, its colour as the
 		// canvas shows it (three.js's getUnlitUniformColorSpace), near, far.
-		u[ 40 ] = this.toneMapping === NeutralToneMapping ? 1 : 0;
+		u[ 40 ] = this.toneMapping === NeutralToneMapping ? TONE_NEUTRAL : this.toneMapping === ACESFilmicToneMapping ? TONE_ACES : 0;
 		f[ 41 ] = this.toneMappingExposure;
 		u[ 42 ] = fog ? 1 : 0;
 		if ( fog ) {
@@ -936,9 +1160,27 @@ class AeRenderer {
 
 			const bytes = this._bytes( t.texture );
 			const tx = t.texture;
+			const gain = tx.image.aeGainMap;
 			const linear = tx.generateMipmaps === false || tx.minFilter === LinearFilter || tx.minFilter === NearestFilter;
+			// flipY false: a glTF's image (a TGA made here of a DataTexture's
+			// rows is bottom first already).
+			const flip = tx.flipY === false && tx.image.aeBytes !== undefined;
+			if ( tx.wrapS === MirroredRepeatWrapping || tx.wrapT === MirroredRepeatWrapping ) this._warn( 'MirroredRepeatWrapping (it repeats)' );
 			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length;
-			u[ at ++ ] = ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 );
+			u[ at ++ ] = gain ? ( TEXTURE_GAIN_MAP | ( tx.type === HalfFloatType ? TEXTURE_HALF : 0 ) ) :
+				( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 ) |
+				( flip ? TEXTURE_FLIP : 0 ) | ( tx.wrapS === ClampToEdgeWrapping ? TEXTURE_CLAMP_S : 0 ) | ( tx.wrapT === ClampToEdgeWrapping ? TEXTURE_CLAMP_T : 0 );
+			if ( gain ) {
+
+				// Where the primary image and the gain map are in the file,
+				// and UltraHDRLoader's metadata (AeUltraHDRLoader's).
+				u[ at ] = gain.primary; u[ at + 1 ] = gain.primaryBytes; u[ at + 2 ] = gain.gainMap; u[ at + 3 ] = gain.gainMapBytes;
+				f[ at + 4 ] = gain.gainMapMin; f[ at + 5 ] = gain.gainMapMax; f[ at + 6 ] = gain.gamma;
+				f[ at + 7 ] = gain.offsetSDR; f[ at + 8 ] = gain.offsetHDR; f[ at + 9 ] = gain.hdrCapacityMin; f[ at + 10 ] = gain.hdrCapacityMax;
+				at += GAIN_WORDS;
+
+			}
+
 			new Uint8Array( buffer, at * 4, bytes.length ).set( bytes );
 			at += ( bytes.length + 3 ) >> 2;
 
@@ -998,9 +1240,18 @@ class AeRenderer {
 		u[ at ++ ] = envs.length;
 		for ( const e of envs ) {
 
-			u[ at ] = e.id; u[ at + 1 ] = e.side; f[ at + 2 ] = e.sigma; f[ at + 3 ] = e.near; f[ at + 4 ] = e.far;
-			f[ at + 5 ] = e.position.x; f[ at + 6 ] = e.position.y; f[ at + 7 ] = e.position.z;
-			f[ at + 8 ] = e.clear.r; f[ at + 9 ] = e.clear.g; f[ at + 10 ] = e.clear.b;
+			u[ at ] = e.id; u[ at + 1 ] = e.side;
+			if ( e.source === 0 ) {
+
+				f[ at + 2 ] = e.sigma; f[ at + 3 ] = e.near; f[ at + 4 ] = e.far;
+				f[ at + 5 ] = e.position.x; f[ at + 6 ] = e.position.y; f[ at + 7 ] = e.position.z;
+				f[ at + 8 ] = e.clear.r; f[ at + 9 ] = e.clear.g; f[ at + 10 ] = e.clear.b;
+
+			}
+
+			// Its source (0 its scene, else the equirectangular texture) and
+			// its kind (a PMREM, or a plain cube for a sharp background).
+			u[ at + 11 ] = e.source; u[ at + 12 ] = e.kind;
 			at += ENV_HEAD_WORDS;
 			u[ at ++ ] = e.lights.length;
 			for ( const entry of e.lights ) {
@@ -1031,6 +1282,16 @@ class AeRenderer {
 		_rotation3.setFromMatrix4( _rotation4.makeRotationFromEuler( scene.environmentRotation ) ).transpose();
 		f.set( _rotation3.elements, at + 2 );
 		at += ENV_SCENE_WORDS;
+
+		// The background (0 none: the clear colour), its flags, blurriness
+		// and intensity, and its rotation as WebGLBackground makes
+		// backgroundRotation for a render target's cube (the rotation's
+		// matrix, transposed), a column at a time.
+		u[ at ] = back.id; u[ at + 1 ] = back.flags; f[ at + 2 ] = back.blur;
+		f[ at + 3 ] = back.id !== 0 ? scene.backgroundIntensity : 1;
+		_rotation3.setFromMatrix4( _rotation4.makeRotationFromEuler( scene.backgroundRotation ) ).transpose();
+		f.set( _rotation3.elements, at + 4 );
+		at += BACKGROUND_WORDS;
 
 		u[ at ++ ] = draws.length;
 		for ( const d of draws ) {
