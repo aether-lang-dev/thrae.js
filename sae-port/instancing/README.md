@@ -151,10 +151,10 @@ frame's matrices, colours and bounding sphere identical every way):
 | ae-x64 (VM) | 223 ms | 89.3 ms | 2.41 ms | - |
 
 So on sae's QuickJS the frame would take under half of what V8 takes.
-**sae does not run routes yet**: it has no `__ae_route`/`__ae_kernel`, its
-contrib.quickjs lacks the engine change, and no route table is linked into
-it (sae-accelerators' TODO.md, "Getting into sae"). So in the page these
-are not the numbers yet. The page's bundle can be built marked, and runs
+**sae did not run routes then**: it had no `__ae_route`/`__ae_kernel`, its
+contrib.quickjs lacked the engine change, and no route table was linked into
+it (below, "In sae").
+The page's bundle can be built marked, and runs
 as before, every marked function falling back to its JavaScript:
 
 ```sh
@@ -166,6 +166,30 @@ THRAE_ROOT=$PWD/target/build-thrae-loop/github.com/aether-lang-dev/thrae.js ESBU
 sae and sae-gfx, ae3d at `feat/batch-environment`), the reference pose
 unchanged: 99.72% of all pixels within 6/255 and 99.68% of the boxes',
 median 1/255; the page's JavaScript 455 ms a frame there, as before.
+
+### In sae (2026-12-02, behind a build switch that is off)
+
+sae can now run them, in a build made for it: `SAE_ACCEL_ROUTES=<accel
+build dir> ./build.sh` makes `sae-accel` beside `sae`, with the two globals,
+the dispatcher and the route table of that `accel build` linked in (sae's
+`docs/accelerator-routes.md`, a review note for Paul and Nic: the security
+boundary changes only when they turn it on). It needs an Aether with
+contrib.quickjs's raw host functions (aether#3970). `routes.sh` runs this
+page four ways (sae with the bundle as written, sae with the marked bundle,
+`sae-accel --no-accel-routes`, `sae-accel`) on Linux under Xvfb:
+
+- `page/adversarial.ts`: 56 malformed calls through the marked functions
+  (holes, getters, proxies, frozen, short and huge arrays, detached, shared
+  and resized buffers, replaced methods and closures, bad indices) and 151
+  straight calls of the two globals: every line the same all four ways, no
+  crash, no route disabled;
+- `page/bench.ts`: the page's frame on a fixed clock (frame k at k/60 s),
+  every batch hashed: byte-identical every way, every run; the frame's
+  JavaScript on cachyos 259-303 ms (sae), 3.3-7.6 ms (`sae-accel`).
+
+```sh
+SAE=~/scm/sae ACCEL=<sae-accelerators>/target/build-thrae-loop ESBUILD=... R=3 sae-port/instancing/routes.sh
+```
 
 ## Verified (2026-12-01)
 
