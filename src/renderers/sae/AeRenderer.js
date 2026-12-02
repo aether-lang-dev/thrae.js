@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 7 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 8 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -17,7 +17,17 @@
 // shininess) or MeshBasicMaterial (its colour, opacity, vertex colours and
 // colour map, wireframe too), any of the four with an alpha map and an
 // alphaTest (shadows cut by them too), front, back or both sides, indexed
-// or not, and LineSegments, Line and LineLoop with LineBasicMaterial; lit by
+// or not, LineSegments, Line and LineLoop with LineBasicMaterial, and Points
+// with PointsMaterial (its colour, opacity, vertex colours, size and
+// sizeAttenuation, no map); a geometry's drawRange (the part drawn sent as
+// the mesh, again whenever the range moves; a line's or a point's mesh
+// bare, its positions and colours alone); a transparent material blended
+// over what is there by its alpha (NormalBlending) and a basic, line or
+// points material added to it (AdditiveBlending), the transparent draws
+// after the opaque ones in three.js's order for them (its
+// reversePainterSortStable: groupOrder, renderOrder, farthest first by the
+// bounding sphere's centre, then id; the opaque draws stay in the scene's
+// order, which the depth test makes all but the same); lit by
 // AmbientLights, a HemisphereLight, up to four DirectionalLights, two
 // SpotLights (a SpotLight's map projected) and two PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
@@ -77,7 +87,8 @@
 // bottomColor, offset, exponent); its GLSL is not read. A general answer
 // for ShaderMaterial (its GLSL taken apart, or a quote shader the page
 // names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
-// groups, drawRange, a cube texture as an environment or background, a
+// groups, blending other than none, normal and additive, depthWrite or
+// depthTest false, a cube texture as an environment or background, a
 // material's own envMap) is skipped or left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
@@ -90,11 +101,12 @@ import { ColorManagement } from '../../math/ColorManagement.js';
 import {
 	DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, ACESFilmicToneMapping, PCFShadowMap, LinearFilter, NearestFilter,
 	RGBAFormat, UnsignedByteType, HalfFloatType, ClampToEdgeWrapping, MirroredRepeatWrapping, TangentSpaceNormalMap, SRGBTransfer,
-	EquirectangularReflectionMapping
+	EquirectangularReflectionMapping, NoBlending, NormalBlending, AdditiveBlending
 } from '../../constants.js';
+import { Vector4 } from '../../math/Vector4.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 7;
+const VERSION = 8;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
 const DRAW_WORDS = 86;
@@ -133,8 +145,12 @@ const FLAG_CASTS = 8;
 const FLAG_RECEIVES = 16;
 const FLAG_NO_TONE = 32;
 const FLAG_NO_FOG = 64;
+const FLAG_NORMAL_BLENDING = 128;
+const FLAG_ADDITIVE_BLENDING = 256;
 const MESH_COLOURS = 1;
 const MESH_LINES = 2;
+const MESH_POINTS = 4;
+const MESH_BARE = 8;
 const LIGHT_AMBIENT = 1;
 const LIGHT_DIRECTIONAL = 2;
 const LIGHT_HEMISPHERE = 3;
@@ -157,6 +173,8 @@ const _to = new Vector3();
 const _origin = new Vector3();
 const _rotation4 = new Matrix4();
 const _rotation3 = new Matrix3();
+const _clip = new Vector4();
+const _screen = new Matrix4();
 const MAPS = [ 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap' ]; // the draw's words 48 to 85, in order
 
 class AeRenderer {
@@ -270,8 +288,21 @@ class AeRenderer {
 		const seenSets = new Set();
 		const shadows = this.shadowMap.enabled === true;
 		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
-		const w = { lights, draws, textures, meshes, sets, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0 };
+		const screen = _screen.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
+		const w = { lights, draws, textures, meshes, sets, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen };
 		scene.traverseVisible( ( object ) => this._visit( object, w ) );
+
+		// The transparent draws after the opaque ones, in three.js's order
+		// for them (WebGLRenderLists' reversePainterSortStable): the opaque
+		// ones stay in the scene's order.
+		if ( draws.some( ( d ) => d.transparent ) ) {
+
+			const clear = draws.filter( ( d ) => d.transparent ).sort( farthestFirst );
+			const opaque = draws.filter( ( d ) => ! d.transparent );
+			draws.length = 0;
+			draws.push( ...opaque, ...clear );
+
+		}
 
 		// An instance set whose object is not drawn now goes.
 		for ( const [ object, entry ] of this._sets ) {
@@ -466,19 +497,22 @@ class AeRenderer {
 		}
 
 		const lines = object.isLine === true;
-		if ( ! object.isMesh && ! lines ) return;
+		const points = object.isPoints === true;
+		if ( ! object.isMesh && ! lines && ! points ) return;
 		const material = object.material;
 		const one = ! Array.isArray( material );
 		const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
 		const lambert = one && material.isMeshLambertMaterial === true;
 		const phong = one && material.isMeshPhongMaterial === true;
-		const basic = one && ( material.isMeshBasicMaterial === true || ( lines && material.isLineBasicMaterial === true ) );
+		const basic = one && ( ( ! lines && ! points && material.isMeshBasicMaterial === true ) || ( lines && material.isLineBasicMaterial === true ) ||
+			( points && material.isPointsMaterial === true ) );
 		// The sky: a ShaderMaterial the page marks as webgl_lights_hemisphere's
 		// (userData.aeShader 'sky'), with that sky's four uniforms.
 		const un = one && material.isShaderMaterial === true ? material.uniforms : null;
 		const sky = un !== null && material.userData.aeShader === 'sky' && un.topColor !== undefined &&
 			un.bottomColor !== undefined && un.offset !== undefined && un.exponent !== undefined;
-		if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! phong && ! basic && ! sky ) || ( lines && ! basic ) || ( object.isInstancedMesh && sky ) || object.isSkinnedMesh || object.isPoints ) {
+		if ( ! one || ( ! material.isMeshNormalMaterial && ! standard && ! lambert && ! phong && ! basic && ! sky ) || ( ( lines || points ) && ! basic ) || ( object.isInstancedMesh && sky ) || object.isSkinnedMesh ||
+			( points && w.env ) ) {
 
 			this._warn( object.type + ' with ' + ( Array.isArray( material ) ? 'several materials' : material.type ) );
 			return;
@@ -491,15 +525,33 @@ class AeRenderer {
 		const geometry = object.geometry;
 		const position = geometry.attributes.position;
 		if ( position === undefined ) return;
+		if ( points && geometry.index ) {
+
+			this._warn( 'indexed Points' );
+			return;
+
+		}
 
 		// Lines: a Line's strip or LineLoop's loop made pairs; a wireframe
-		// mesh's triangles made their edges.
-		const shape = lines ? ( object.isLineSegments ? 'segments' : object.isLineLoop ? 'loop' : 'strip' ) : ( basic && material.wireframe === true ? 'wireframe' : '' );
+		// mesh's triangles made their edges. Points: each vertex one.
+		const shape = points ? 'points' : lines ? ( object.isLineSegments ? 'segments' : object.isLineLoop ? 'loop' : 'strip' ) : ( basic && material.wireframe === true ? 'wireframe' : '' );
+		// The part drawn (geometry.drawRange, as WebGLRenderer.renderBufferDirect
+		// takes it: of the index, or of the vertices): null for all of it.
+		let range = drawn( geometry, shape );
+		if ( range !== null && shape === 'wireframe' ) {
+
+			this._warn( "a wireframe's drawRange (drawn whole)" );
+			range = null;
+
+		}
+
+		if ( range !== null && range.end - range.start < ( shape === 'points' ? 1 : shape === '' ? 3 : 2 ) ) return;
 		if ( ! lines && material.wireframe === true && ! basic ) this._warn( material.type + ' wireframe' );
 		let coloured = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY && material.vertexColors === true && geometry.attributes.color !== undefined;
 		const plain = kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY;
-		const map = plain ? this._map( this._uv0( material.map ), w.textures ) : 0;
-		const alphaMap = plain ? this._map( this._uv0( material.alphaMap ), w.textures ) : 0;
+		if ( points && ( material.map || material.alphaMap ) ) this._warn( "PointsMaterial's map or alphaMap" );
+		const map = plain && ! points ? this._map( this._uv0( material.map ), w.textures ) : 0;
+		const alphaMap = plain && ! points ? this._map( this._uv0( material.alphaMap ), w.textures ) : 0;
 		// The lit materials' other maps (MAPS' order), each on the mesh's uv.
 		const more = [ 0, 0, 0, 0, 0 ];
 		if ( kind === MATERIAL_STANDARD || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ) {
@@ -531,8 +583,12 @@ class AeRenderer {
 		const morphed = geometry.morphAttributes.position !== undefined && object.morphTargetInfluences !== undefined;
 		const flat = ( standard || lambert || phong ) && material.flatShading === true;
 		let id;
-		let versions = this._versions( geometry ) + ( coloured ? ':c' : '' ) + ( shape ? ':' + shape : '' );
-		if ( morphed || flat || shape ) {
+		// A line's or a point's mesh with no map is sent bare: positions
+		// and colours alone.
+		const bare = ( lines || points ) && map === 0 && alphaMap === 0;
+		let versions = this._versions( geometry ) + ( coloured ? ':c' : '' ) + ( shape ? ':' + shape : '' ) + ( bare ? ':bare' : '' ) +
+			( range !== null ? ':' + range.start + '-' + range.end : '' );
+		if ( morphed || flat || shape || range !== null ) {
 
 			id = this._derived.get( object );
 			if ( id === undefined ) {
@@ -558,12 +614,39 @@ class AeRenderer {
 			const gone = this._freed.indexOf( id );
 			if ( gone >= 0 ) this._freed.splice( gone, 1 ); // disposed and drawn again: sent anew
 			this._sent.set( id, versions );
-			if ( ! w.meshes.some( ( m ) => m.id === id ) ) w.meshes.push( { id, geometry, object, coloured, morphed, flat, shape } );
+			if ( ! w.meshes.some( ( m ) => m.id === id ) ) w.meshes.push( { id, geometry, object, coloured, morphed, flat, shape, range, bare } );
 
 		}
 
 		const set = object.isInstancedMesh ? this._set( object, w.sets, w.seenSets ) : null;
-		w.draws.push( { id, object, material, kind, coloured, map, alphaMap, more, lines: shape !== '', set } );
+		const draw = { id, object, material, kind, coloured, map, alphaMap, more, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
+		if ( material.depthWrite === false || material.depthTest === false ) this._warn( 'depthWrite or depthTest false (depth is tested and written)' );
+		if ( draw.transparent && ! w.env ) {
+
+			// Where three.js sorts it (WebGLRenderer's projectObject): the
+			// bounding sphere's centre in clip space, its group's
+			// renderOrder, its own, its id.
+			let sphere;
+			if ( object.boundingSphere !== undefined ) {
+
+				if ( object.boundingSphere === null ) object.computeBoundingSphere();
+				sphere = object.boundingSphere;
+
+			} else {
+
+				if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
+				sphere = geometry.boundingSphere;
+
+			}
+
+			_clip.set( sphere.center.x, sphere.center.y, sphere.center.z, 1 ).applyMatrix4( object.matrixWorld ).applyMatrix4( w.screen );
+			draw.z = _clip.z;
+			draw.groupOrder = groupOrder( object );
+			draw.renderOrder = object.renderOrder;
+
+		}
+
+		w.draws.push( draw );
 
 
 	}
@@ -859,12 +942,14 @@ class AeRenderer {
 	// first when the object or its material asks.
 	_mesh( m ) {
 
-		const { id, geometry, object, coloured, morphed, flat, shape } = m;
+		const { id, geometry, object, coloured, morphed, flat, shape, range, bare } = m;
 		const a = geometry.attributes;
-		const count = a.position.count;
+		let count = a.position.count;
 		let position = floats( a.position, count, 3 );
-		let normal = a.normal ? floats( a.normal, count, 3 ) : new Float32Array( count * 3 );
-		let uv = a.uv ? floats( a.uv, count, 2 ) : new Float32Array( count * 2 );
+		// No normals or uv: zeros, made once the part drawn is known (a
+		// drawRange's lines may be a small part of a large buffer).
+		let normal = a.normal ? floats( a.normal, count, 3 ) : null;
+		let uv = a.uv ? floats( a.uv, count, 2 ) : null;
 		let colour = coloured ? floats( a.color, count, 3 ) : null;
 		let index = geometry.index ? ints( geometry.index ) : null;
 
@@ -880,6 +965,28 @@ class AeRenderer {
 
 		}
 
+		if ( range ) {
+
+			// The part drawn: of the index, or of the vertices.
+			if ( index ) {
+
+				index = index.subarray( range.start, range.end );
+
+			} else {
+
+				position = position.subarray( range.start * 3, range.end * 3 );
+				if ( normal ) normal = normal.subarray( range.start * 3, range.end * 3 );
+				if ( uv ) uv = uv.subarray( range.start * 2, range.end * 2 );
+				if ( colour ) colour = colour.subarray( range.start * 3, range.end * 3 );
+				count = range.end - range.start;
+
+			}
+
+		}
+
+		if ( normal === null ) normal = new Float32Array( count * 3 );
+		if ( uv === null ) uv = new Float32Array( count * 2 );
+
 		if ( flat ) {
 
 			const n = index ? index.length : count;
@@ -894,7 +1001,17 @@ class AeRenderer {
 
 		}
 
-		if ( shape ) {
+		if ( shape === 'segments' && ! index ) {
+
+			// LINES not indexed: its vertices in order, a pair a segment (an
+			// odd one left over, as WebGL leaves it).
+			const even = ( position.length / 3 ) & ~ 1;
+			position = position.subarray( 0, even * 3 );
+			normal = normal.subarray( 0, even * 3 );
+			uv = uv.subarray( 0, even * 2 );
+			if ( colour ) colour = colour.subarray( 0, even * 3 );
+
+		} else if ( shape && shape !== 'points' ) {
 
 			// Pairs of points, a segment each, as WebGLRenderer draws them:
 			// LINES as they are, a strip's and a loop's points in order (the
@@ -927,7 +1044,31 @@ class AeRenderer {
 
 		}
 
-		return { id, vertices: position.length / 3, position, normal, uv, colour, index, lines: shape !== '' && shape !== undefined };
+		return { id, vertices: position.length / 3, position, normal: bare ? null : normal, uv: bare ? null : uv, colour, index,
+			lines: shape !== '' && shape !== undefined && shape !== 'points', points: shape === 'points', bare: bare === true };
+
+	}
+
+	// A draw's blending flag, as WebGLRenderer.setMaterial sets the blend
+	// state: AdditiveBlending adds (the basic material's: meshes, lines and
+	// points), NormalBlending blends over by the alpha on a transparent
+	// material, NoBlending (and NormalBlending on an opaque one) writes.
+	_blending( material, d, env ) {
+
+		const b = material.blending;
+		if ( b === NoBlending ) return 0;
+		if ( b === AdditiveBlending ) {
+
+			if ( d.kind === MATERIAL_BASIC && ! env ) return FLAG_ADDITIVE_BLENDING;
+			this._warn( 'AdditiveBlending on ' + material.type + ( env ? " in an environment's scene" : '' ) + ' (blended over by its alpha)' );
+
+		} else if ( b !== NormalBlending ) {
+
+			this._warn( 'a blending other than NoBlending, NormalBlending and AdditiveBlending (blended over by its alpha)' );
+
+		}
+
+		return material.transparent === true ? FLAG_NORMAL_BLENDING : 0;
 
 	}
 
@@ -1020,11 +1161,12 @@ class AeRenderer {
 		u[ at ] = d.id;
 		u[ at + 1 ] = d.kind;
 		const object = d.object;
-		const casts = ! env && this.shadowMap.enabled === true && object.castShadow === true && ! d.lines;
-		const receives = ! env && this.shadowMap.enabled === true && object.receiveShadow === true && ! d.lines;
-		u[ at + 2 ] = ( material.side === DoubleSide && ! d.lines ? FLAG_DOUBLE_SIDE : 0 ) | ( material.side === BackSide && ! d.lines ? FLAG_BACK_SIDE : 0 ) |
+		const casts = ! env && this.shadowMap.enabled === true && object.castShadow === true && ! d.lines && ! d.points;
+		const receives = ! env && this.shadowMap.enabled === true && object.receiveShadow === true && ! d.lines && ! d.points;
+		const flat = d.lines || d.points;
+		u[ at + 2 ] = ( material.side === DoubleSide && ! flat ? FLAG_DOUBLE_SIDE : 0 ) | ( material.side === BackSide && ! flat ? FLAG_BACK_SIDE : 0 ) |
 			( d.coloured ? FLAG_MESH_COLOURS : 0 ) | ( casts ? FLAG_CASTS : 0 ) | ( receives ? FLAG_RECEIVES : 0 ) |
-			( material.toneMapped === false ? FLAG_NO_TONE : 0 ) | ( material.fog === false ? FLAG_NO_FOG : 0 );
+			( material.toneMapped === false ? FLAG_NO_TONE : 0 ) | ( material.fog === false ? FLAG_NO_FOG : 0 ) | this._blending( material, d, env );
 		f[ at + 3 ] = material.opacity;
 		f.set( d.object.matrixWorld.elements, at + 4 );
 		if ( d.kind === MATERIAL_SKY ) {
@@ -1056,6 +1198,17 @@ class AeRenderer {
 		if ( d.kind === MATERIAL_PHONG ) {
 
 			f[ at + 35 ] = material.specular.r; f[ at + 36 ] = material.specular.g; f[ at + 37 ] = material.specular.b;
+
+		}
+
+		if ( d.points ) {
+
+			// PointsMaterial's size (WebGLMaterials' size uniform: its size
+			// times the pixel ratio, 1 here) and, with sizeAttenuation, its
+			// scale (half the drawing buffer's height), in the roughness's
+			// and metalness's places.
+			f[ at + 23 ] = material.size;
+			f[ at + 24 ] = material.sizeAttenuation ? this.height * 0.5 : 0;
 
 		}
 
@@ -1109,7 +1262,7 @@ class AeRenderer {
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
-			words += 4 + m.vertices * 8 + ( m.colour ? m.vertices * 3 : 0 ) + ( m.index ? m.index.length : 0 );
+			words += 4 + m.vertices * ( m.bare ? 3 : 8 ) + ( m.colour ? m.vertices * 3 : 0 ) + ( m.index ? m.index.length : 0 );
 
 		}
 
@@ -1193,10 +1346,16 @@ class AeRenderer {
 		for ( const m of meshes ) {
 
 			const v = m.vertices;
-			u[ at ++ ] = m.id; u[ at ++ ] = v; u[ at ++ ] = m.index ? m.index.length : 0; u[ at ++ ] = ( m.colour ? MESH_COLOURS : 0 ) | ( m.lines ? MESH_LINES : 0 );
+			u[ at ++ ] = m.id; u[ at ++ ] = v; u[ at ++ ] = m.index ? m.index.length : 0;
+			u[ at ++ ] = ( m.colour ? MESH_COLOURS : 0 ) | ( m.lines ? MESH_LINES : 0 ) | ( m.points ? MESH_POINTS : 0 ) | ( m.bare ? MESH_BARE : 0 );
 			f.set( m.position, at ); at += v * 3;
-			f.set( m.normal, at ); at += v * 3;
-			f.set( m.uv, at ); at += v * 2;
+			if ( ! m.bare ) {
+
+				f.set( m.normal, at ); at += v * 3;
+				f.set( m.uv, at ); at += v * 2;
+
+			}
+
 			if ( m.colour ) {
 
 				f.set( m.colour, at ); at += v * 3;
@@ -1304,6 +1463,45 @@ class AeRenderer {
 		return buffer;
 
 	}
+
+}
+
+// The part of a geometry WebGLRenderer.renderBufferDirect draws (its
+// drawRange, of the index or else of the vertices), as { start, end },
+// whole segments or triangles (WebGL leaves a part one over); null for the
+// whole of it.
+function drawn( geometry, shape ) {
+
+	const r = geometry.drawRange;
+	const total = geometry.index ? geometry.index.count : geometry.attributes.position.count;
+	const start = Math.max( r.start, 0 );
+	let end = Math.min( r.start + r.count, total );
+	if ( start === 0 && end === total ) return null;
+	if ( ! ( end > start ) ) return { start, end: start };
+	const per = shape === 'segments' ? 2 : shape === '' ? 3 : 1;
+	end = start + Math.floor( ( end - start ) / per ) * per;
+	return { start, end };
+
+}
+
+// The renderOrder of the group an object is drawn in (WebGLRenderer's
+// projectObject: the nearest Group above it), 0 for none.
+function groupOrder( object ) {
+
+	for ( let p = object.parent; p !== null; p = p.parent ) if ( p.isGroup ) return p.renderOrder;
+	return 0;
+
+}
+
+// three.js's order for transparent draws (WebGLRenderLists'
+// reversePainterSortStable): groupOrder, renderOrder, the farthest first,
+// then the object's id.
+function farthestFirst( a, b ) {
+
+	if ( a.groupOrder !== b.groupOrder ) return a.groupOrder - b.groupOrder;
+	if ( a.renderOrder !== b.renderOrder ) return a.renderOrder - b.renderOrder;
+	if ( a.z !== b.z ) return b.z - a.z;
+	return a.object.id - b.object.id;
 
 }
 

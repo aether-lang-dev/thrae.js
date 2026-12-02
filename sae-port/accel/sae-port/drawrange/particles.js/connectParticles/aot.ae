@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// The drawrange example's loop (sae-port/drawrange/particles.js
+// connectParticles), every particle and every pair in one call, in the
+// loop's own operations and order (-ffp-contract=off): each particle's
+// connection count set to 0; then, particle by particle, its place moved
+// by its velocity (a Float32Array's element plus a double, stored rounded
+// to a float), each velocity component turned back where the place is
+// past -rHalf or rHalf, and, unless limitConnections holds it back, each
+// later particle not held back joined to it when their distance (the
+// square root of dx * dx + dy * dy + dz * dz, the later particle not yet
+// moved this frame, as in the loop) is under minDistance: both counts
+// raised, the two places written to the lines' positions, 1 - dist /
+// minDistance six times to their colours. Math.sqrt is the C library's,
+// as quickjs-ng's is (IEEE's, exactly rounded).
+//
+// Every check comes before the first write: particleCount (the loop runs
+// for each whole i >= 0 below it: none for NaN or 0) no more than the
+// particles there are (past them the JavaScript throws, and must), the
+// places there for every particle drawn, room in the positions and colours
+// for every pair (the JavaScript drops a store past their end; these
+// cannot), and no two of the arrays it writes sharing a byte.
+//
+// io: numbers 0 particleCount, 1 rHalf, 2 limitConnections (0 false, 1
+// true), 3 maxConnections, 4 minDistance; arrays 0 particlePositions (f32,
+// written), 1 positions (f32, written), 2 colors (f32, written), 3 every
+// particle's velocity x, y, z and numConnections, four a particle (a copy,
+// stored back), 4 the result: [0] the connections made.
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the example's loop,
+// transcribed.
+import io
+import std.math
+
+connect(h: io.Io) -> int {
+    pc = io.num(h, 0)
+    long particles = io.len(h, 3) / 4
+    long n = 0
+    if pc > 0.0 {
+        // the loop's i < particleCount, for i = 0, 1, ...: ceil(pc) of them
+        if pc > (particles as float) { return 1 }
+        n = math.ceil(pc) as long
+    }
+    if n > particles { return 1 }
+    if io.len(h, 0) < n * 3 || io.len(h, 4) < 1 { return 1 }
+    long pairs = n * (n - 1) / 2
+    if n > 0 && (io.len(h, 1) < pairs * 6 || io.len(h, 2) < pairs * 6) { return 1 }
+    if io.overlap(h, 0, 1) == 1 || io.overlap(h, 0, 2) == 1 || io.overlap(h, 1, 2) == 1 { return 1 }
+    if io.overlap(h, 0, 4) == 1 || io.overlap(h, 1, 4) == 1 || io.overlap(h, 2, 4) == 1 { return 1 }
+    rHalf = io.num(h, 1)
+    limit = io.num(h, 2) == 1.0
+    maxc = io.num(h, 3)
+    mind = io.num(h, 4)
+    lo = -rHalf
+    long i = 0
+    while i < n {
+        io.set_f64(h, 3, i * 4 + 3, 0.0)
+        i = i + 1
+    }
+    long vertexpos = 0
+    long colorpos = 0
+    numConnected = 0.0
+    i = 0
+    while i < n {
+        long p = i * 3
+        long d = i * 4
+        // particlePositions[i * 3 + k] += particleData.velocity.{x,y,z}
+        io.set_f32(h, 0, p, io.f32(h, 0, p) + io.f64(h, 3, d))
+        io.set_f32(h, 0, p + 1, io.f32(h, 0, p + 1) + io.f64(h, 3, d + 1))
+        io.set_f32(h, 0, p + 2, io.f32(h, 0, p + 2) + io.f64(h, 3, d + 2))
+        y = io.f32(h, 0, p + 1)
+        if y < lo || y > rHalf { io.set_f64(h, 3, d + 1, -io.f64(h, 3, d + 1)) }
+        x = io.f32(h, 0, p)
+        if x < lo || x > rHalf { io.set_f64(h, 3, d, -io.f64(h, 3, d)) }
+        z = io.f32(h, 0, p + 2)
+        if z < lo || z > rHalf { io.set_f64(h, 3, d + 2, -io.f64(h, 3, d + 2)) }
+        if !(limit && io.f64(h, 3, d + 3) >= maxc) {
+            long j = i + 1
+            while j < n {
+                long e = j * 4
+                if !(limit && io.f64(h, 3, e + 3) >= maxc) {
+                    long q = j * 3
+                    xj = io.f32(h, 0, q)
+                    yj = io.f32(h, 0, q + 1)
+                    zj = io.f32(h, 0, q + 2)
+                    dx = x - xj
+                    dy = y - yj
+                    dz = z - zj
+                    dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    if dist < mind {
+                        io.set_f64(h, 3, d + 3, io.f64(h, 3, d + 3) + 1.0)
+                        io.set_f64(h, 3, e + 3, io.f64(h, 3, e + 3) + 1.0)
+                        alpha = 1.0 - dist / mind
+                        io.set_f32(h, 1, vertexpos, x)
+                        io.set_f32(h, 1, vertexpos + 1, y)
+                        io.set_f32(h, 1, vertexpos + 2, z)
+                        io.set_f32(h, 1, vertexpos + 3, xj)
+                        io.set_f32(h, 1, vertexpos + 4, yj)
+                        io.set_f32(h, 1, vertexpos + 5, zj)
+                        vertexpos = vertexpos + 6
+                        io.set_f32(h, 2, colorpos, alpha)
+                        io.set_f32(h, 2, colorpos + 1, alpha)
+                        io.set_f32(h, 2, colorpos + 2, alpha)
+                        io.set_f32(h, 2, colorpos + 3, alpha)
+                        io.set_f32(h, 2, colorpos + 4, alpha)
+                        io.set_f32(h, 2, colorpos + 5, alpha)
+                        colorpos = colorpos + 6
+                        numConnected = numConnected + 1.0
+                    }
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    io.set_f64(h, 4, 0, numConnected)
+    return 0
+}

@@ -1,0 +1,166 @@
+// three.js's drawrange example as a sae page (page/index.ts), drawn: 500
+// of 1,000 particles joined by lines when close, the example's JavaScript
+// loop over every pair writing the lines' positions and colours each
+// frame, the lines geometry's drawRange the connections made; the points,
+// the lines and the box's outline added to what is there.
+// Held to: the batches (three draws, no error from the helper), the page's
+// JavaScript timed a frame at 500 particles and at 1,000 ("drawrange js",
+// printed), the picture moving, Pause and Resume (each greyed out while
+// the other applies), and a reference pose whose every pixel is held to
+// three.js's own WebGLRenderer's picture of it (reference/three-WxH.png, by
+// reference/make_ref.sh; reference/check.py), what is drawn on its own too
+// where the lane's llvmpipe is the reference's (below);
+// then the same pose without the lines (showLines off) and without the
+// points (showDots off), each held to its own picture. With
+// SAE_DRAWRANGE_RASTER=llvmpipe the pictures are three.js's on Mesa's
+// llvmpipe (three-WxH-llvmpipe*.png: README, "Held to three.js's
+// picture"). The pixels go to SAE_DRAWRANGE_GRID (default
+// out/drawrange_pose_grid.txt here); SAE_DRAWRANGE_DIR is this directory
+// (default "."). Run with sae's harness, from sae's checkout, after
+// gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/drawrange/spec_drawrange.ae ~/scm/three.js/sae-port/drawrange/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line),
+// as a PNG to `png`, and held to three.js's pictures (reference/check.py):
+// the whole picture to its picture on SwiftShader (three-WxH`tail`.png), as the
+// earlier pages' are, and what is drawn on its own to its picture on
+// Mesa's llvmpipe (three-WxH-llvmpipe`tail`.png) where the lane draws on the same
+// llvmpipe (SAE_DRAWRANGE_RASTER=llvmpipe); a line one pixel wide steps
+// differently on two rasterisers (README, "Held to three.js's picture"),
+// so elsewhere those numbers are printed, not held. `tail` is "" for the
+// pose, "-dots" or "-lines".
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader, every pixel (reference/check.py --whole)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_DRAWRANGE_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe, what is drawn too (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_DRAWRANGE_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's drawrange example on sae, drawn by the GPU helper") {
+        spec.it("draws points and lines made by its loop every frame, times its JavaScript, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("drawrange frame 120: ", 600), "running")
+            frame = b.console_after("drawrange frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " draws 3, ") == 1, "three draws: the box's outline, the points and the lines")
+            spec.assert_true(b.wait_for_console_secs("drawrange js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("drawrange js: ", b.console_count("drawrange js: "))
+            println("  drawrange js: ${js}")
+            spec.assert_true(string.contains(js, " 500 particles, ") == 1, "at 500 particles")
+
+            vw = 776
+            vh = 350
+            if b.console_count("drawrange view ") > 0 {
+                vw, vh = size_(b.console_after("drawrange view ", b.console_count("drawrange view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the particles move and the group turns")
+
+            // A thousand particles: the slider's handler sets the
+            // particles' drawRange and the loop's count.
+            n_js = b.console_count("drawrange js: ")
+            b.slide_to(1000)
+            spec.assert_true(b.wait_for_console_secs("drawrange particleCount 1000", 30), "particleCount 1000")
+            spec.assert_true(b.wait_for_console_n_secs("drawrange js: ", n_js + 2, 300), "timed at 1,000")
+            js2 = b.console_after("drawrange js: ", n_js + 2)
+            println("  drawrange js: ${js2}")
+            spec.assert_true(string.contains(js2, " 1000 particles, ") == 1, "at 1,000 particles")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("drawrange paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(500)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("drawrange resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(2000)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "resumed, the particles move again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("drawrange pose steps 120 time 4 at ", 120), "the pose held and drawn")
+            line = b.console_after("drawrange pose steps 120 time 4 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 3 draws, 500 particles, ") == 1, "three draws, 500 particles")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_DRAWRANGE_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_DRAWRANGE_GRID")
+            if out == null || out == "" { out = "out/drawrange_pose_grid.txt" }
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/drawrange-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/drawrange-sae-view.png", "", "the pose")
+
+            b.check("showLines")
+            spec.assert_true(b.wait_for_console_secs("drawrange showLines false shown", 30), "showLines off, drawn")
+            hold_(dir, pw, ph, "out/drawrange_dots_grid.txt", "out/drawrange-sae-dots.png", "-dots", "the pose without the lines")
+            b.check("showLines")
+            spec.assert_true(b.wait_for_console_secs("drawrange showLines true shown", 30), "showLines on again")
+            b.check("showDots")
+            spec.assert_true(b.wait_for_console_secs("drawrange showDots false shown", 30), "showDots off, drawn")
+            hold_(dir, pw, ph, "out/drawrange_lines_grid.txt", "out/drawrange-sae-lines.png", "-lines", "the pose without the points")
+        }
+    }
+    return spec.run_summary(fw)
+}

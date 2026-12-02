@@ -63,6 +63,54 @@ The three lab hosts' "functions" column is from before Math's checks were
 added to the library routes (on the Mac they cost about 1 ms of it: 15.9
 before, 16.9 after). ae-x64 has no Node.
 
+| Function (sae-port/drawrange/particles.js) | What it does |
+|---|---|
+| `connectParticles` | the drawrange example's whole loop: every particle moved and turned back at the walls, every pair within minDistance joined into the lines' positions and colours, the connections counted |
+
+`connectParticles` is the drawrange example's loop moved into a function,
+as `moveInstances` is. Its kernel does every particle and every pair in
+one call; the particles' velocities and connection counts live in an
+Array of small objects, which sae-accelerators' `objarr:w` gathers (each
+element's `velocity.x`, `velocity.y`, `velocity.z` and `numConnections`,
+own writable data properties holding Numbers, no slot twice) and stores
+back where the kernel changed them. It checks before it writes that Math
+and its sqrt are the originals, that particleCount is no more than the
+particles there are, that the places are there and the positions and
+colours have room for every pair (the JavaScript drops a store past their
+end; the kernel declines instead), and that none of the arrays it writes
+share a byte. The frame (sae-accelerators' harness/drawrange-thrae.sh:
+the loop, then AeRenderer.render with a stand-in gfx, 200 frames; the
+median of 5 runs, the hash line identical all three ways, and the same as
+sae's saejs):
+
+| ms a frame (loop / loop + render) | unrouted | the loop routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6), 500 particles | 12.1 / 12.3 | 0.25 / 0.40 | 0.19 / 0.36 |
+| Mac (M6), 1,000 particles | 48.1 / 48.3 | 0.72 / 0.88 | 0.78 / 0.95 |
+| cachyos (N100), 500 particles | 26.0 / 27.4 | 0.82 / 1.98 | 0.61 / 1.82 |
+| cachyos (N100), 1,000 particles | 106.7 / 108.2 | 2.39 / 3.74 | 2.40 / 3.69 |
+
+All idle, 2026-12-02 (cachyos's load average 0.07 when it began); the hash
+lines `9a433f95` (500) and `d8aa7d35` (1,000) on both machines, every way,
+and on sae's saejs. At 500 particles the routed loop is 48 (Mac) and 32
+(cachyos) times quicker than QuickJS's, and within a third of V8's; at
+1,000 it is level with V8. The render (the batch written: the drawn parts
+copied into it) is what is left of the frame, and on the N100 it is now
+more than the loop.
+
+`drawrange-test.js` runs `connectParticles` on small boxes: frames with
+the particles turning back at the walls, limitConnections at several
+maxima (0, NaN, negative, fractional), minDistance met exactly and just
+missed, -0 and NaN velocities, particleCount below the particles,
+fractional, 0, NaN and negative, the controls object being a particle's
+velocity, the places and positions side by side in one buffer; and 26
+cases it must refuse (getters, setters, read-only and inherited counts, a
+frozen velocity, two particles sharing a velocity, a particle twice, a
+proxy, a hole, a number among the particles, counts past the particles,
+arrays of the wrong type, too short or sharing bytes, Math patched or
+replaced). sae-accelerators' harness/planted-drawrange.sh breaks the
+kernel and objarr:w's checks twelve ways, and the test catches each.
+
 `test.js` drives the first four through `_mesh`: morphed and flat meshes of
 every shape they take, and the cases they must refuse. `instancing-test.js`
 runs `moveInstances` on small meshes: frames with the sweep off and on,
@@ -82,6 +130,8 @@ ESBUILD=/path/to/esbuild THRAE=../three.js harness/thrae.sh   # marks a copy, bu
 for t in ../three.js/sae-port/accel/test.js ../three.js/sae-port/accel/instancing-test.js; do
   BUNDLE=target/thrae-loop.js RUN_JS=target/run_js_loop harness/difftest.sh $t; done
 NODE=node harness/instancing-thrae.sh
+BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/drawrange-test.js
+NODE=node harness/drawrange-thrae.sh
 ```
 
 Not measured: the GPU helper's side, sae's page host (these are the

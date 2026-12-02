@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: sae-port/drawrange/particles.js connectParticles, the
+# drawrange example's per-frame loop, as a shell route whose kernel does
+# the whole loop in one call: every particle moved (its velocity turned
+# back at the box's walls), every pair within minDistance joined, the
+# lines' positions and colours written and the connections counted; the
+# shell returns that count.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module sae-port/drawrange/particles.js
+function connectParticles
+hash fa947d72f14e1220b6d8b3c32a57b295e7868f99a87426b1165031925b3bad97
+shell shell.js
+# refs: taken when the module has loaded
+ref Math
+ref Math.sqrt
+# refs[2]: the result (aot.ae's header)
+ref new Float64Array( 1 )
+kernel connect
+kspec connect params refs particlesData particlePositions positions colors particleCount effectController rHalf
+# Math, as code finds it, and its sqrt
+kspec connect global Math refs.0
+kspec connect same refs.0.sqrt refs.1
+# numbers 0-4 (aot.ae's header has their order)
+kspec connect num particleCount
+kspec connect num rHalf
+kspec connect enum effectController.limitConnections =false =true
+kspec connect num effectController.maxConnections
+kspec connect num effectController.minDistance
+# arrays 0-4: the particles' places, the lines' positions and colours
+# (written), every particle's velocity and connection count (gathered from
+# its objects, stored back where the loop changed them), the result
+kspec connect ta:f32w particlePositions
+kspec connect ta:f32w positions
+kspec connect ta:f32w colors
+kspec connect objarr:w particlesData velocity.x velocity.y velocity.z numConnections
+kspec connect ta:f64w refs.2

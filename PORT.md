@@ -155,6 +155,25 @@ Why this shape:
     to `WebGLRenderer`'s picture of it (README: the helmet's normal-mapped
     metal is where two rasterisers part).
 
+11. Points, drawRange and additive blending (2026-12-02, `sae-port/drawrange/`):
+    `webgl_buffergeometry_drawrange`, 500 of 1,000 particles in a box, each
+    joined by a fading line to every other within minDistance, an O(n²)
+    JavaScript loop each frame writing the lines' positions and colours, the
+    lines geometry's drawRange the connections made; points, lines and the
+    box's outline added to what is there. `AeRenderer` draws `Points` with
+    `PointsMaterial` (ae3d.batch version 8: each point a square of its size
+    in pixels, attenuated or not, as a GL point is drawn), sends a
+    geometry's drawRange as the part drawn (a line's or a point's mesh bare,
+    its positions and colours alone, again whenever the range or its
+    attributes move), blends a transparent material over what is there and
+    adds an AdditiveBlending one (ae3d draws a batch with an adding draw on a
+    float layer, then copies it), and draws the transparent draws after the
+    opaque ones in three.js's order. The page's loop is a function of
+    thrae.js's (`particles.js`, `connectParticles`), routed whole by
+    `sae-port/accel` (its particles' velocities and counts gathered by
+    sae-accelerators' new `objarr:w`). Its reference pose is held to
+    `WebGLRenderer`'s picture of it (README).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); `fromCubemap` and cube
 textures (`CubeTextureLoader`) as an environment or a background, a
