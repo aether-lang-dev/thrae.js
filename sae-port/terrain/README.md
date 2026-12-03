@@ -34,8 +34,8 @@ to the first picture.
 
 What it took:
 
-- **FogExp2** (ae3d.batch version 10, aether-lang-dev/ae3d PR
-  `feat/batch-fog`): the batch's fog word takes three.js's `FogExp2`, its
+- **FogExp2** (ae3d.batch version 10, aether-lang-dev/ae3d#1229,
+  merged): the batch's fog word takes three.js's `FogExp2`, its
   density in the near's place, and ae3d mixes the fog's colour in as
   three.js's `fog_fragment` does, after tone mapping and sRGB: `1 -
   exp(-density² depth²)` of it, depth the point's distance in front of the
@@ -214,7 +214,7 @@ cheap (a 716-byte batch, 0.02 ms of JavaScript on the Mac).
 llvmpipe under Xvfb, its numbers cachyos's to the pixel, the llvmpipe ones
 printed, not held), an 800x600 window (a 776x460 view under the buttons),
 sae and sae-gfx built with Aether 0.964.0, ae3d at `feat/batch-fog`
-(ae3d.batch version 10, aether-lang-dev/ae3d#1229), `SAE_PAGE_TIME_MS`
+(ae3d.batch version 10, aether-lang-dev/ae3d#1229, since merged), `SAE_PAGE_TIME_MS`
 lifted to 120 s:
 
 - the start-up timed and the first picture shown (above);
