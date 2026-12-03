@@ -19,10 +19,9 @@
 // Differences from the example:
 // - updateCubes is a function of thrae.js's (cubes.js, in the bundle), the
 //   example's line for line, its free variable current_material passed
-//   in, so that profile.js and sae-port/accel's tests run the same code.
-//   MarchingCubes' own methods (reset, addBall, addPlaneX/Y/Z, update) are
-//   what sae-port/accel routes; without the routes they are just the
-//   JavaScript.
+//   in, so that profile.js runs the same code. MarchingCubes' own methods
+//   (reset, addBall, addPlaneX/Y/Z, update) are what sae-accelerators'
+//   three.js pack routes; without the routes they are just the JavaScript.
 // - CubeTextureLoader is AeCubeTextureLoader: the six files' bytes by
 //   sae's http from the page's own origin (textures/cube/SwedishRoyalCastle,
 //   this checkout's examples' copy), decoded by the GPU helper.

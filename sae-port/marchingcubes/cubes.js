@@ -1,12 +1,13 @@
 // The marching cubes example's updateCubes (examples/webgl_marchingcubes.html),
-// as a function of thrae.js's own source, so that the page, profile.js and
-// sae-port/accel's tests run the same code: the example's function line for
+// as a function of thrae.js's own source, so that the page and profile.js
+// run the same code (sae-accelerators' MarchingCubes test carries the
+// same function): the example's function line for
 // line, its one free variable (current_material) passed in. It fills the
 // field with the example's metaballs at `time`, adds the floor and walls
 // asked for, and polygonizes it: object.reset(), object.addBall(...) a
 // ball, object.addPlaneY/Z/X(2, 12), object.update(). Those are
 // MarchingCubes' own (examples/jsm/objects/MarchingCubes.js), which
-// sae-port/accel routes; this function is just the calls.
+// sae-accelerators' three.js pack routes; this function is just the calls.
 // Portions Copyright 2010-2025 three.js authors. MIT, as three.js is.
 
 import { Color } from 'three';

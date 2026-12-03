@@ -194,8 +194,9 @@ Why this shape:
     reflections moved by a pixel without it. MarchingCubes' methods are
     closures its constructor makes; sae-accelerators' marker takes them
     (`MarchingCubes.this.update`, hashed with the constructor around it),
-    and `sae-port/accel` routes all six, `update`'s kernel polygonizing
-    every cell in one call. Its reference pose is held to `WebGLRenderer`'s
+    and six routes (written in `sae-port/accel`, in sae-accelerators'
+    three.js pack since 2026-12-03: MarchingCubes is an addon three ships)
+    take all six, `update`'s kernel polygonizing every cell in one call. Its reference pose is held to `WebGLRenderer`'s
     picture of it (README: on the same llvmpipe, every pixel within 1/255).
 
 13. Start-up work, FogExp2 and a canvas a page draws itself (2026-12-03,

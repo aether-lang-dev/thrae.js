@@ -70,7 +70,8 @@ What it took:
 Differences from the example, each said in `page/index.ts`: updateCubes
 is a function of thrae.js's (`cubes.js`, in the bundle), the example's
 line for line, its free variable `current_material` passed in, so that
-`profile.js` and `sae-port/accel`'s tests run the same code; the
+`profile.js` runs the same code (sae-accelerators' MarchingCubes test
+carries it too); the
 materials not drawn yet (chrome and liquid: Lambert with an envMap;
 textured; the toon, hatching and dotted ShaderMaterials) are left off the
 panel; the clock is the page's (Pause and Resume stop it); no Stats panel;
@@ -115,8 +116,14 @@ routed and unrouted on each.
 
 ## The accelerators
 
-MarchingCubes' six methods, each a route (`sae-port/accel/examples/jsm/
-objects/MarchingCubes.js/MarchingCubes.this.<name>`, their README): the
+MarchingCubes' six methods, each a route, from sae-accelerators' three.js
+pack (`packs/github.com/mrdoob/three.js/examples/jsm/objects/
+MarchingCubes.js/MarchingCubes.this.<name>`): written here for this page
+(sae-port/accel) and moved there on 2026-12-03, since MarchingCubes is an
+addon three ships (npm `three/addons/objects/MarchingCubes.js`) and its
+routes serve any three.js app; this page takes them as it takes three's
+core routes (`harness/thrae.sh`'s builds: the collection's packs apply to
+thrae.js where its functions hash as upstream's). The
 methods are closures its constructor makes, which sae-accelerators'
 marker now takes (`<Class>.this.<name>`, hashed with the constructor
 around it, shell routes only); `update`'s kernel polygonizes every cell in
@@ -140,8 +147,9 @@ page's bundle can be built marked, and runs as before, each marked method
 falling back to its JavaScript:
 
 ```sh
-# in sae-accelerators, after harness/thrae.sh
-THRAE_ROOT=$PWD/target/build-thrae-loop/github.com/aether-lang-dev/thrae.js ESBUILD=... ../three.js/sae-port/marchingcubes/build.sh
+# in sae-accelerators, after harness/thrae.sh: build-thrae-fn is marked with
+# the collection's packs alone, which is every route this page has
+THRAE_ROOT=$PWD/target/build-thrae-fn/github.com/aether-lang-dev/thrae.js ESBUILD=... ../three.js/sae-port/marchingcubes/build.sh
 ```
 
 ## Held to three.js's picture
