@@ -178,7 +178,7 @@ there, not held).
 Xvfb, `SAE_MCUBES_RASTER=llvmpipe`) and on ae-x64 (Ubuntu 22.04, Mesa
 23.2.1 llvmpipe under Xvfb), an 800x600 window (a 776x350 view under the
 buttons and the controls), sae and sae-gfx built with Aether 0.958.0, ae3d
-at `feat/batch-cube` (ae3d.batch version 9):
+at `feat/batch-cube` (ae3d.batch version 9, merged to main as aether-lang-dev/ae3d#1227):
 
 - the cube texture's six faces come, 512 a side;
 - each frame one draw, its environment made (the cube's PMREM), no error

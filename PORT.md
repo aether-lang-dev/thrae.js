@@ -185,7 +185,7 @@ Why this shape:
     `AeRenderer` sends them as one cube texture, and a draw names its
     material's envMap as an environment of its own, with its
     envMapIntensity and envMapRotation, in the scene's environment's place
-    (ae3d.batch version 9, aether-lang-dev/ae3d PR `feat/batch-cube`: the
+    (ae3d.batch version 9, aether-lang-dev/ae3d#1227, merged: the
     cube's PMREM made as `PMREMGenerator.fromCubemap` makes it, flipEnvMap
     -1; a cube texture can be scene.environment and scene.background too).
     ae3d's vertex shaders now make each normal a unit normal before it is
