@@ -117,12 +117,17 @@ over), ms a frame:
 |---|--:|--:|--:|
 | in the page, cachyos, every cube a draw (before culling) | 12.7 | 49.6 | 62.4 |
 | in the page, cachyos, culled | 15.7 | 42.1 | 57.8 |
+| in the page, cachyos, culled, routed (`sae-accel`) | 6.0 | 27.1 | 33.1 |
 
 In the page: the median of 60 frames ("interactive js", printed every
 60) from `spec_interactive.ae`'s run on cachyos (an N100, Xvfb, the GPU
 helper on llvmpipe sharing its four cores), sae built with Aether 0.964.0,
-2026-12-03, the bundle marked with the routes (they fall back: sae runs no
-routes yet). The helper draws a picture in 135 to 165 ms there (about 520
+2026-12-03, the bundle marked with the routes: in `sae`, which runs none,
+each falls back to its JavaScript; in `sae-accel` (sae's routes build,
+docs/accelerator-routes.md, off by default, its route table the
+collection's routes as `harness/thrae.sh` builds them) each runs (every
+raycast, triangle, invert, compose and multiplyMatrices call taken, none
+falling back: `--accel-stats`), the pose's pixels as before. The helper draws a picture in 135 to 165 ms there (about 520
 draws), so it shows about one frame in six; ae3d's cost a draw on
 llvmpipe (about a quarter of a millisecond) is now the page's limit, not
 its JavaScript.
@@ -170,14 +175,18 @@ triangles met make their intersections in the JavaScript) and
 `updateMatrixWorld` calls for every cube. Spec words: same, num, numarr,
 ta (f32, u8/u16/u32, f64w), false, absent and global for the kernels, in,
 out and ret for invert; all of them sae's own dispatcher (`sae/accel`) has,
-no `objarr:w`. sae does not run routes yet (sae-accelerators' TODO.md,
-"Getting into sae"), so in the page these are not the numbers yet: the
-page's bundle is built marked, and each marked function falls back to its
-JavaScript.
+no `objarr:w`. The default `sae` runs no routes: the page's bundle is
+built marked, and each marked function falls back to its JavaScript. sae's
+routes build (`sae-accel`, off by default) runs them: on cachyos the
+page's JavaScript a frame went from 57.8 to 33.1 ms (above), every route
+taken, the pose's pixels and the cube picked as before.
 
 ```sh
 # in sae-accelerators, after harness/thrae.sh
 THRAE_ROOT=$PWD/target/build-thrae-fn/github.com/aether-lang-dev/thrae.js ESBUILD=... ../three.js/sae-port/interactive/build.sh
+# in sae: the routes build, from the same accel build
+SAE_ACCEL_ROUTES=../sae-accelerators/target/build-thrae-fn AETHER_UI_WITH_DRIVER=1 ./build.sh
+SAE_TEST_BIN=$PWD/target/build/bin/sae-driver-accel SAE_TEST_FLAGS="--uncontained-gfx --accel-stats" tests/run_spec.sh ~/scm/three.js/sae-port/interactive/spec_interactive.ae ~/scm/three.js/sae-port/interactive/page
 ```
 
 ## Verified (2026-12-03)
