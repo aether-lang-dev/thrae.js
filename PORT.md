@@ -198,6 +198,29 @@ Why this shape:
     every cell in one call. Its reference pose is held to `WebGLRenderer`'s
     picture of it (README: on the same llvmpipe, every pixel within 1/255).
 
+13. Start-up work, FogExp2 and a canvas a page draws itself (2026-12-03,
+    `sae-port/terrain/`): `webgl_geometry_terrain`, a 7500-square
+    `PlaneGeometry` of 256 by 256 vertices raised to a heightmap of four
+    octaves of the examples' `ImprovedNoise`, its `MeshBasicMaterial`'s map
+    that heightmap shaded pixel by pixel on a 2D canvas and drawn four times
+    the size (1024 by 1024, a `CanvasTexture`), in a `FogExp2` the colour of
+    the background, the camera on the examples' `FirstPersonControls`. This
+    time the JavaScript that matters runs once, at start-up (262,144 calls
+    of `ImprovedNoise.noise`, 65,536 pixels shaded, a million drawn and
+    lifted by the example's seeded noise), not each frame. A page has no
+    canvas, so `AeCanvas` (`src/renderers/sae/AeCanvas.js`) does in
+    JavaScript what the example asks of one (fillRect, getImageData,
+    putImageData, scale, drawImage magnified between pixels; its bytes those
+    of Chromium's canvas but for a level, here and there, which a browser's
+    own differ by between its GPU and software canvases), and `AeRenderer`
+    sends a texture of its pixels, or of a `DataTexture`'s, as they are
+    (ae3d.batch version 10, aether-lang-dev/ae3d#1229, with three.js's
+    `FogExp2`). The example's generation is a function of thrae.js's
+    (`terrain.js`), its seeded `Math.random` the example's, so that
+    `sae-port/accel` routes its loops: the heightmap's octaves, the shading,
+    the noise and `AeCanvas`'s magnification, each a kernel. Its reference
+    pose is held to `WebGLRenderer`'s picture of it (README).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); a Lambert's or Phong's own
 `envMap` (three.js's envmap_fragment: reflection or refraction mixed by

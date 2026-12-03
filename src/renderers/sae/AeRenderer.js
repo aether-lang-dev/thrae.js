@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 9 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 10 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -32,8 +32,8 @@
 // SpotLights (a SpotLight's map projected) and two PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
 // shadows from two of them when shadowMap.enabled (a PointLight's on all
-// six faces of its cube), NeutralToneMapping or ACESFilmicToneMapping and
-// a linear Fog. An
+// six faces of its cube), NeutralToneMapping or ACESFilmicToneMapping, and
+// a Fog or a FogExp2 (version 10). An
 // InstancedMesh is one draw of its first `count` instances: its
 // instanceMatrix and instanceColor go in the batch as an instance set
 // (ae3d keeps it), sent again only when one of them changes (its version,
@@ -79,8 +79,9 @@
 // GPU helper decodes it; each map's uv matrix (its offset, repeat, rotation
 // and centre) goes with each draw, and every map reads the mesh's one uv
 // (three.js's channel 0; a map on another channel is left out). A
-// DataTexture of RGBA bytes (a page has no canvas to draw a CanvasTexture
-// on) is sent as those bytes in an uncompressed TGA made here. A map
+// DataTexture of RGBA bytes, and a CanvasTexture of an AeCanvas (the 2D
+// canvas's stand-in: a page has no canvas), are sent as their pixels, as
+// they are (version 10), read flipped or not as their flipY says. A map
 // magnified by NearestFilter is read so, one with flipY false (a glTF's,
 // GLTFLoader's) flipped, one of ClampToEdgeWrapping held at its edges. A
 // normal map's frame is made from the screen derivatives, as three.js
@@ -115,7 +116,7 @@ import {
 import { Vector4 } from '../../math/Vector4.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 9;
+const VERSION = 10;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
 const DRAW_WORDS = 97;
@@ -125,6 +126,7 @@ const ENV_SCENE_WORDS = 11;
 const BACKGROUND_WORDS = 13;
 const GAIN_WORDS = 11;
 const CUBE_WORDS = 12; // a cube texture's: each face's offset and bytes
+const PIXEL_WORDS = 2; // a texture of pixels (version 10): its width and height
 const ENV_PMREM = 0;
 const ENV_CUBE = 1;
 const MAX_CUBE_SIDE = 1024;
@@ -150,6 +152,9 @@ const TEXTURE_HALF = 32;
 const TEXTURE_CLAMP_S = 64;
 const TEXTURE_CLAMP_T = 128;
 const TEXTURE_CUBE = 256;
+const TEXTURE_PIXELS = 512;
+const FOG_LINEAR = 1;
+const FOG_EXP2 = 2;
 const FLAG_DOUBLE_SIDE = 1;
 const FLAG_MESH_COLOURS = 2;
 const FLAG_BACK_SIDE = 4;
@@ -403,9 +408,8 @@ class AeRenderer {
 
 		}
 
-		if ( scene.fog && ! scene.fog.isFog ) this._warn( 'FogExp2' );
 		if ( this.toneMapping !== NoToneMapping && this.toneMapping !== NeutralToneMapping && this.toneMapping !== ACESFilmicToneMapping ) this._warn( 'a tone mapping other than NeutralToneMapping or ACESFilmicToneMapping' );
-		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), sets, envs, environment, scene, draws, background, scene.fog && scene.fog.isFog ? scene.fog : null, back );
+		const batch = this._write( camera, lights, textures, meshes.map( ( m ) => this._mesh( m ) ), sets, envs, environment, scene, draws, background, scene.fog && ( scene.fog.isFog || scene.fog.isFogExp2 ) ? scene.fog : null, back );
 		this.gfx.submit( this.handle, new Uint8Array( batch ) );
 		this.info.frame ++;
 		this.info.meshes = this._sent.size;
@@ -915,35 +919,19 @@ class AeRenderer {
 
 	}
 
-	// A texture's image file: AeTextureLoader's bytes, or for a DataTexture
-	// of RGBA bytes a TGA of them, made once a version. Its rows go bottom
-	// first, so its first row is read at v = 0, as a DataTexture's is
-	// (flipY false).
+	// A texture's bytes: AeTextureLoader's image file, a cube texture's six,
+	// or the RGBA pixels of a DataTexture or an AeCanvas (version 10), as
+	// they are, its first row the image's first (read at v = 1 unless flipY
+	// is false).
 	_bytes( texture ) {
 
 		const image = texture.image;
 		if ( ! image ) return null;
 		if ( isCube( texture ) ) return this._cubeBytes( texture );
 		if ( image.aeBytes ) return image.aeBytes;
-		if ( ! texture.isDataTexture || ! image.data || texture.format !== RGBAFormat || texture.type !== UnsignedByteType ) return null;
-		if ( texture.flipY === true ) this._warn( 'a DataTexture with flipY true' );
-		if ( texture._aeTga && texture._aeTga.version === texture.version ) return texture._aeTga.bytes;
-		const w = image.width, h = image.height, data = image.data;
-		const out = new Uint8Array( 18 + w * h * 4 );
-		out[ 2 ] = 2; // uncompressed true colour
-		out[ 12 ] = w & 255; out[ 13 ] = w >> 8; out[ 14 ] = h & 255; out[ 15 ] = h >> 8;
-		out[ 16 ] = 32; out[ 17 ] = 8; // 32 bits, 8 of them alpha, bottom row first
-		for ( let i = 0; i < w * h; i ++ ) {
-
-			out[ 18 + i * 4 ] = data[ i * 4 + 2 ];
-			out[ 18 + i * 4 + 1 ] = data[ i * 4 + 1 ];
-			out[ 18 + i * 4 + 2 ] = data[ i * 4 ];
-			out[ 18 + i * 4 + 3 ] = data[ i * 4 + 3 ];
-
-		}
-
-		texture._aeTga = { version: texture.version, bytes: out };
-		return out;
+		if ( ! isPixels( texture ) ) return null;
+		const data = image.data;
+		return data instanceof Uint8Array ? data : new Uint8Array( data.buffer, data.byteOffset, data.byteLength );
 
 	}
 
@@ -1349,11 +1337,11 @@ class AeRenderer {
 
 	}
 
-	// One batch, ae3d.batch's layout version 9, all 32-bit little-endian words.
+	// One batch, ae3d.batch's layout version 10, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
-		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( isCube( t.texture ) ? CUBE_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
+		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( isCube( t.texture ) ? CUBE_WORDS : 0 ) + ( isPixels( t.texture ) ? PIXEL_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
@@ -1383,14 +1371,24 @@ class AeRenderer {
 		( background || this._clear ).getRGB( _rgb, this.outputColorSpace );
 		f[ 36 ] = _rgb.r; f[ 37 ] = _rgb.g; f[ 38 ] = _rgb.b; f[ 39 ] = background ? 1 : this._clearAlpha;
 		// The tone mapping and its exposure; the fog, its colour as the
-		// canvas shows it (three.js's getUnlitUniformColorSpace), near, far.
+		// canvas shows it (three.js's getUnlitUniformColorSpace), a Fog's
+		// near and far, a FogExp2's density.
 		u[ 40 ] = this.toneMapping === NeutralToneMapping ? TONE_NEUTRAL : this.toneMapping === ACESFilmicToneMapping ? TONE_ACES : 0;
 		f[ 41 ] = this.toneMappingExposure;
-		u[ 42 ] = fog ? 1 : 0;
+		u[ 42 ] = fog ? ( fog.isFogExp2 ? FOG_EXP2 : FOG_LINEAR ) : 0;
 		if ( fog ) {
 
 			fog.color.getRGB( _rgb, this.outputColorSpace );
-			f[ 43 ] = _rgb.r; f[ 44 ] = _rgb.g; f[ 45 ] = _rgb.b; f[ 46 ] = fog.near; f[ 47 ] = fog.far;
+			f[ 43 ] = _rgb.r; f[ 44 ] = _rgb.g; f[ 45 ] = _rgb.b;
+			if ( fog.isFogExp2 ) {
+
+				f[ 46 ] = fog.density; f[ 47 ] = 0;
+
+			} else {
+
+				f[ 46 ] = fog.near; f[ 47 ] = fog.far;
+
+			}
 
 		}
 
@@ -1410,9 +1408,9 @@ class AeRenderer {
 			const tx = t.texture;
 			const gain = tx.image.aeGainMap;
 			const linear = tx.generateMipmaps === false || tx.minFilter === LinearFilter || tx.minFilter === NearestFilter;
-			// flipY false: a glTF's image (a TGA made here of a DataTexture's
-			// rows is bottom first already).
-			const flip = tx.flipY === false && tx.image.aeBytes !== undefined;
+			// flipY false: a glTF's image, a DataTexture's rows.
+			const pixels = isPixels( tx );
+			const flip = tx.flipY === false && ( tx.image.aeBytes !== undefined || pixels );
 			if ( tx.wrapS === MirroredRepeatWrapping || tx.wrapT === MirroredRepeatWrapping ) this._warn( 'MirroredRepeatWrapping (it repeats)' );
 			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length;
 			if ( isCube( tx ) ) {
@@ -1430,7 +1428,16 @@ class AeRenderer {
 
 			u[ at ++ ] = gain ? ( TEXTURE_GAIN_MAP | ( tx.type === HalfFloatType ? TEXTURE_HALF : 0 ) ) :
 				( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 ) |
-				( flip ? TEXTURE_FLIP : 0 ) | ( tx.wrapS === ClampToEdgeWrapping ? TEXTURE_CLAMP_S : 0 ) | ( tx.wrapT === ClampToEdgeWrapping ? TEXTURE_CLAMP_T : 0 );
+				( flip ? TEXTURE_FLIP : 0 ) | ( tx.wrapS === ClampToEdgeWrapping ? TEXTURE_CLAMP_S : 0 ) | ( tx.wrapT === ClampToEdgeWrapping ? TEXTURE_CLAMP_T : 0 ) |
+				( pixels ? TEXTURE_PIXELS : 0 );
+			if ( pixels ) {
+
+				// Its pixels' width and height (version 10), the RGBA bytes after.
+				u[ at ] = tx.image.width; u[ at + 1 ] = tx.image.height;
+				at += PIXEL_WORDS;
+
+			}
+
 			if ( gain ) {
 
 				// Where the primary image and the gain map are in the file,
@@ -1580,6 +1587,20 @@ function isCube( texture ) {
 
 	return texture.isCubeTexture === true && texture.isRenderTargetTexture !== true &&
 		( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) && Array.isArray( texture.image );
+
+}
+
+// A texture sent as its pixels (version 10): a DataTexture of RGBA bytes,
+// or a CanvasTexture of an AeCanvas (the 2D canvas's stand-in), w * h * 4
+// bytes of them.
+function isPixels( texture ) {
+
+	const image = texture.image;
+	if ( ! image || ! image.data || ! ( image.width > 0 ) || ! ( image.height > 0 ) ) return false;
+	if ( image.data.length !== image.width * image.height * 4 ) return false;
+	if ( image.isAeCanvas === true ) return true;
+	return texture.isDataTexture === true && texture.format === RGBAFormat && texture.type === UnsignedByteType &&
+		( image.data instanceof Uint8Array || image.data instanceof Uint8ClampedArray );
 
 }
 

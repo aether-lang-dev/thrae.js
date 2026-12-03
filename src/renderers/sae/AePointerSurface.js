@@ -14,8 +14,10 @@
 // pointerdown on the surface at the press (sae's on_drag comes once at the
 // press, then a move at a time), pointermove and pointerup on its
 // ownerDocument (where OrbitControls listens once a pointer is down),
-// wheel on the surface. One mouse pointer, its left button: a drag turns
-// the camera, a wheel step dollies it. sae's vg coordinates are the view's
+// wheel on the surface. One mouse pointer, its left button (or the button
+// `button` names, 2 its right: sae's drags are the left button's, and a
+// page that wants the right one's meaning, FirstPersonControls' backward,
+// sets it): a drag turns the camera, a wheel step dollies it. sae's vg coordinates are the view's
 // own pixels when its viewBox is its size, so x and y are clientX and
 // clientY with the view at (0, 0).
 //
@@ -71,6 +73,8 @@ class AePointerSurface extends Listeners {
 		// 100 pixels in a browser's, which three.js's controls' zoom speeds
 		// are tuned for.
 		this.wheelScale = 100;
+		// The button a drag is, in the events (0 the left, 2 the right).
+		this.button = 0;
 		this._down = false;
 
 	}
@@ -152,7 +156,7 @@ class AePointerSurface extends Listeners {
 
 		return {
 			type, target: this, currentTarget: this,
-			pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons,
+			pointerId: 1, pointerType: 'mouse', isPrimary: true, button: this.button, buttons: buttons ? ( this.button === 2 ? 2 : 1 ) : 0,
 			clientX: x, clientY: y, pageX: x, pageY: y, offsetX: x, offsetY: y,
 			ctrlKey: false, metaKey: false, shiftKey: false, altKey: false,
 			defaultPrevented: false,

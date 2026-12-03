@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_geometry_terrain):
+  its camera, background and FogExp2, the heightmap made by the example's
+  generateHeight and its texture by generateTexture (the page's terrain.js,
+  which are those functions: the example's seeded Math.random), the camera
+  where the example puts it with FirstPersonControls at rest (one update of
+  no time), at ?w=&h= pixels, without antialiasing (ae3d's canvas has none
+  yet). It is drawn twice: with the texture drawn on the browser's own 2D
+  canvas, as the example draws it ('pose'), and with it drawn on AeCanvas,
+  the page's stand-in, its pixels then put on a browser canvas as they are
+  ('standin'). Each picture's PNG is put into the page as text, for
+  make_ref.sh to read with the browser's dump-dom, with how far the two
+  textures' bytes are apart ('canvas'). MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { FirstPersonControls } from '../../../examples/jsm/controls/FirstPersonControls.js';
+		import { generateHeight, generateTexture, random } from '../terrain.js';
+		import { AeCanvas } from '../../../src/renderers/sae/AeCanvas.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 350 );
+		const worldWidth = 256, worldDepth = 256;
+
+		const put = ( id, text ) => {
+
+			const pre = document.createElement( 'pre' );
+			pre.id = id;
+			pre.textContent = text;
+			document.body.appendChild( pre );
+
+		};
+
+		const camera = new THREE.PerspectiveCamera( 60, W / H, 1, 10000 );
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0xefd1b5 );
+		scene.fog = new THREE.FogExp2( 0xefd1b5, 0.0025 );
+
+		const data = generateHeight( worldWidth, worldDepth );
+
+		camera.position.set( 100, 800, - 800 );
+		camera.lookAt( - 100, 810, - 800 );
+
+		const geometry = new THREE.PlaneGeometry( 7500, 7500, worldWidth - 1, worldDepth - 1 );
+		geometry.rotateX( - Math.PI / 2 );
+
+		const vertices = geometry.attributes.position.array;
+
+		for ( let i = 0, j = 0, l = vertices.length; i < l; i ++, j += 3 ) {
+
+			vertices[ j + 1 ] = data[ i ] * 10;
+
+		}
+
+		// The texture twice from the same seed: on the browser's canvas, as
+		// the example draws it, and on the stand-in.
+		const seed = random.seed;
+		const canvas = generateTexture( data, worldWidth, worldDepth, () => document.createElement( 'canvas' ) );
+		const after = random.seed;
+		random.seed = seed;
+		const standin = generateTexture( data, worldWidth, worldDepth, () => new AeCanvas() );
+		random.seed = after;
+
+		const browserBytes = canvas.getContext( '2d' ).getImageData( 0, 0, canvas.width, canvas.height ).data;
+		let differ = 0, worst = 0;
+		const by = [ 0, 0, 0, 0, 0 ];
+		for ( let i = 0; i < browserBytes.length; i ++ ) {
+
+			const d = Math.abs( browserBytes[ i ] - standin.data[ i ] );
+			if ( d > 0 ) differ ++;
+			if ( d > worst ) worst = d;
+			by[ Math.min( 4, d ) ] ++;
+
+		}
+
+		put( 'canvas', `${canvas.width}x${canvas.height}: ${differ} of ${browserBytes.length} bytes differ (${( 100 * differ / browserBytes.length ).toFixed( 3 )}%), worst ${worst}; by difference 0..4+: ${by.join( ' ' )}` );
+
+		// The stand-in's pixels on a browser canvas, as they are (opaque).
+		const standinCanvas = document.createElement( 'canvas' );
+		standinCanvas.width = standin.width;
+		standinCanvas.height = standin.height;
+		standinCanvas.getContext( '2d' ).putImageData( new ImageData( standin.data, standin.width, standin.height ), 0, 0 );
+
+		const textureOf = ( c ) => {
+
+			const t = new THREE.CanvasTexture( c );
+			t.wrapS = THREE.ClampToEdgeWrapping;
+			t.wrapT = THREE.ClampToEdgeWrapping;
+			t.colorSpace = THREE.SRGBColorSpace;
+			return t;
+
+		};
+
+		const material = new THREE.MeshBasicMaterial( { map: textureOf( canvas ) } );
+		const mesh = new THREE.Mesh( geometry, material );
+		scene.add( mesh );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		const controls = new FirstPersonControls( camera, renderer.domElement );
+		controls.movementSpeed = 150;
+		controls.lookSpeed = 0.2;
+		controls.update( 0 );
+
+		const shot = ( id ) => {
+
+			renderer.render( scene, camera );
+			put( id, renderer.domElement.toDataURL( 'image/png' ) );
+
+		};
+
+		shot( 'pose' );
+		material.map = textureOf( standinCanvas );
+		shot( 'standin' );
+		const gl = renderer.getContext();
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		put( 'said', `camera at ${camera.position.x}, ${camera.position.y}, ${camera.position.z}; seed ${random.seed}; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}` );
+	</script>
+</body>
+</html>

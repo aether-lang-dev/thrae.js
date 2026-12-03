@@ -1,0 +1,163 @@
+// three.js's terrain example as a sae page (page/index.ts), drawn: a
+// 7500-square PlaneGeometry of 256 by 256 vertices raised to a heightmap of
+// four octaves of ImprovedNoise, its MeshBasicMaterial's map that heightmap
+// shaded pixel by pixel on AeCanvas (the 2D canvas's stand-in) and drawn
+// four times the size, in a FogExp2, the camera on FirstPersonControls.
+// Held to: the start-up timed ("terrain start-up", "terrain first
+// picture", printed), the batches (one draw of 65,536 vertices and 130,050
+// triangles, no error from the helper), the view still while nothing moves
+// it, a drag over it (the left button: forward, looking toward the drag)
+// and a key (W) moving the camera, Pause and Resume (each greyed out while
+// the other applies), and a reference pose whose every pixel is held to
+// three.js's own WebGLRenderer's pictures of it (reference/three-WxH.png,
+// the texture on the browser's canvas, and three-WxH-standin.png, on the
+// stand-in; reference/make_ref.sh, reference/check.py). With
+// SAE_TERRAIN_RASTER=llvmpipe the pictures are three.js's on Mesa's
+// llvmpipe as well (three-WxH-llvmpipe*.png). The pixels go to
+// SAE_TERRAIN_GRID (default out/terrain_pose_grid.txt here);
+// SAE_TERRAIN_DIR is this directory (default "."). Run with sae's harness,
+// from sae's checkout, after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/terrain/spec_terrain.ae ~/scm/three.js/sae-port/terrain/page
+// The start-up runs in the page's first entry; on a slow engine set
+// SAE_PAGE_TIME_MS (README: what the 5 s limit does to it). MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as a
+// PNG to `png`, and held to three.js's pictures (reference/check.py), the
+// texture on the browser's canvas (`tail` "") and on the stand-in
+// ("-standin"): on SwiftShader, as the earlier pages' are; and, where the
+// lane draws on Mesa's llvmpipe (SAE_TERRAIN_RASTER=llvmpipe), on llvmpipe;
+// elsewhere those numbers are printed, not held.
+hold_(dir: string, pw: int, ph: int, out: string, png: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    raster = os.getenv("SAE_TERRAIN_RASTER")
+    llvm = raster != null && raster == "llvmpipe"
+    against_(dir, pw, ph, out, png, "", what, llvm)
+    against_(dir, pw, ph, out, png, "-standin", what, llvm)
+}
+
+// One pair of three.js's pictures, `tail` naming which.
+against_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string, llvm: bool) {
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}${tail}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}${tail}.diff.png")
+        spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader${tail} (reference/check.py)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}${tail}, against three.js on Mesa 26.3's llvmpipe:")
+        rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}${tail}.diff-llvmpipe.png")
+        if llvm {
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe${tail} (reference/check.py)")
+        } else {
+            println("  (not held here: SAE_TERRAIN_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's terrain example on sae, drawn by the GPU helper") {
+        spec.it("makes its heightmap and texture at start-up, draws the terrain in a FogExp2, moves on FirstPersonControls, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("terrain start-up: ", 600), "the start-up ran")
+            println("  terrain start-up: ${b.console_after("terrain start-up: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("terrain first picture ", 600), "the first picture shown")
+            println("  terrain first picture ${b.console_after("terrain first picture ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("terrain frame 120: ", 600), "running")
+            frame = b.console_after("terrain frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " vertices 65536, triangles 130050, draws 1, ") == 1, "one draw: the terrain's 65,536 vertices, 130,050 triangles")
+
+            vw = 776
+            vh = 460
+            if b.console_count("terrain view ") > 0 {
+                vw, vh = size_(b.console_after("terrain view ", b.console_count("terrain view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first == second, "nothing moving it, the view stays")
+
+            // A drag over the view: the left button held, FirstPersonControls
+            // move forward, looking toward the drag.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 20 {
+                b.vg_move(cx + k * 4, cy)
+                sleep(50)
+                k = k + 1
+            }
+            b.vg_release(cx + 80, cy)
+            spec.assert_true(b.wait_for_console_secs("terrain camera at ", 15), "the drag reached FirstPersonControls")
+            moved = b.console_after("terrain camera at ", 1)
+            println("  dragged: camera at ${moved}")
+            spec.assert_true(string.contains(moved, "100.0, 800.0, -800.0 ") == 0, "the drag moved the camera from where the example puts it")
+            third = b.vg_grid(vw, vh, 4)
+            spec.assert_true(third != second, "the moved camera's picture is a new one")
+
+            // W: forward along the world's axes from the camera's yaw.
+            b.vg_key("w")
+            spec.assert_true(b.wait_for_console_secs("terrain camera at ", 15) && b.wait_for_console_n_secs("terrain camera at ", 2, 15), "the key reached FirstPersonControls")
+            keyed = b.console_after("terrain camera at ", 2)
+            println("  W: camera at ${keyed}")
+            spec.assert_true(string.contains(keyed, "after the key w") == 1 && string.contains(keyed, string.string_substring(moved, 0, string.string_index_of(moved, " after"))) == 0, "W moved the camera on")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("terrain paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("terrain resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("terrain pose at ", 120), "the pose held and drawn")
+            line = b.console_after("terrain pose at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: camera at 100, 800, -800, 1 draws, ") == 1, "the camera where the example puts it, one draw")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_TERRAIN_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_TERRAIN_GRID")
+            if out == null || out == "" { out = "out/terrain_pose_grid.txt" }
+            win = "out/terrain-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/terrain-sae-view.png", "the pose")
+        }
+    }
+    return spec.run_summary(fw)
+}
