@@ -1,0 +1,161 @@
+// three.js's marching cubes example as a sae page (page/index.ts), drawn:
+// ten metaballs over a floor in a 28-cubed field, the field filled and
+// polygonized by MarchingCubes' JavaScript each frame, the triangles made
+// (the geometry's drawRange) drawn with the example's shiny material, a
+// MeshStandardMaterial lit by its own envMap, a cube texture's PMREM.
+// Held to: the cube texture's six faces come, the batches (one draw, its
+// environment made, no error from the helper), the page's JavaScript timed
+// a frame at the example's resolution 28 and at 56 ("marchingcubes js",
+// printed), the picture moving, Pause and Resume (each greyed out while
+// the other applies), and a reference pose whose every pixel is held to
+// three.js's own WebGLRenderer's picture of it (reference/three-WxH.png,
+// by reference/make_ref.sh; reference/check.py), the blobs on their own
+// too; then the same pose with the matte material (MeshPhongMaterial, no
+// envMap), held to its own picture. With SAE_MCUBES_RASTER=llvmpipe the
+// pictures are three.js's on Mesa's llvmpipe as well
+// (three-WxH-llvmpipe*.png: README, "Held to three.js's picture"). The
+// pixels go to SAE_MCUBES_GRID (default out/mcubes_pose_grid.txt here);
+// SAE_MARCHINGCUBES_DIR is this directory (default "."). Run with sae's
+// harness, from sae's checkout, after gfx/build.sh (Linux: a display, Xvfb
+// is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/marchingcubes/spec_marchingcubes.ae ~/scm/three.js/sae-port/marchingcubes/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line),
+// as a PNG to `png`, and held to three.js's pictures (reference/check.py):
+// to its picture on SwiftShader (three-WxH`tail`.png), as the earlier
+// pages' are, every pixel and the blobs on their own; and, where the lane
+// draws on Mesa's llvmpipe (SAE_MCUBES_RASTER=llvmpipe), to its picture
+// on llvmpipe (three-WxH-llvmpipe`tail`.png); elsewhere that one's numbers
+// are printed, not held. `tail` is "" for the pose, "-matte" for the matte
+// material.
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_MCUBES_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_MCUBES_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's marching cubes example on sae, drawn by the GPU helper") {
+        spec.it("polygonizes its field every frame, draws it lit by its cube texture, times its JavaScript, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("marchingcubes cube texture: six faces, 512x512", 120), "the cube texture's six faces came, 512 a side")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes frame 120: ", 600), "running")
+            frame = b.console_after("marchingcubes frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " draws 1, ") == 1, "one draw: the blobs")
+            spec.assert_true(string.contains(frame, " environments 1, ") == 1, "one environment: the cube texture's PMREM")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("marchingcubes js: ", b.console_count("marchingcubes js: "))
+            println("  marchingcubes js: ${js}")
+            spec.assert_true(string.contains(js, " resolution 28, ") == 1, "at the example's resolution, 28")
+
+            vw = 776
+            vh = 350
+            if b.console_count("marchingcubes view ") > 0 {
+                vw, vh = size_(b.console_after("marchingcubes view ", b.console_count("marchingcubes view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the blobs move")
+
+            // Resolution 56 (the third slider): eight times the cells.
+            n_js = b.console_count("marchingcubes js: ")
+            b.slide_nth(2, 56)
+            spec.assert_true(b.wait_for_console_secs("marchingcubes resolution 56", 30), "resolution 56")
+            spec.assert_true(b.wait_for_console_n_secs("marchingcubes js: ", n_js + 2, 600), "timed at 56")
+            js2 = b.console_after("marchingcubes js: ", n_js + 2)
+            println("  marchingcubes js: ${js2}")
+            spec.assert_true(string.contains(js2, " resolution 56, ") == 1, "at resolution 56")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(500)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(2000)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "resumed, the blobs move again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes pose time 3 at ", 120), "the pose held and drawn")
+            line = b.console_after("marchingcubes pose time 3 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 1 draws, resolution 28, ") == 1, "one draw, resolution 28")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_MARCHINGCUBES_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_MCUBES_GRID")
+            if out == null || out == "" { out = "out/mcubes_pose_grid.txt" }
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/mcubes-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/mcubes-sae-view.png", "", "the pose")
+
+            b.click("matte")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes material matte shown", 30), "the matte material, drawn")
+            hold_(dir, pw, ph, "out/mcubes_matte_grid.txt", "out/mcubes-sae-matte.png", "-matte", "the pose, matte")
+        }
+    }
+    return spec.run_summary(fw)
+}

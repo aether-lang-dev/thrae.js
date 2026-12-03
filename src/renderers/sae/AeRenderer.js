@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 8 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 9 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -53,7 +53,15 @@
 // backgroundBlurriness 0 from a plain cube of it (image.height a side, as
 // WebGLCubeRenderTarget.fromEquirectangularTexture makes it), else from
 // its PMREM at roughnessToMip of the blurriness, through the scene's
-// backgroundIntensity and backgroundRotation. Things
+// backgroundIntensity and backgroundRotation. A cube texture
+// (CubeTextureLoader's, AeCubeTextureLoader here: six image files' bytes)
+// goes the same ways: as a MeshStandardMaterial's own envMap (a PMREM of
+// it, as WebGLCubeUVMaps makes one with PMREMGenerator.fromCubemap,
+// cubeSize its faces' width, 256 at least; ae3d's 512 at most), lighting
+// that material in the scene's environment's place through its
+// envMapIntensity and envMapRotation; as scene.environment (its PMREM);
+// and as scene.background (a plain cube of it, its faces' width a side, or
+// its PMREM when blurred). Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -88,8 +96,9 @@
 // for ShaderMaterial (its GLSL taken apart, or a quote shader the page
 // names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
 // groups, blending other than none, normal and additive, depthWrite or
-// depthTest false, a cube texture as an environment or background, a
-// material's own envMap) is skipped or left out with a warning once.
+// depthTest false, an envMap on a material other than MeshStandardMaterial,
+// a cube texture background turned by backgroundRotation) is skipped or
+// left out with a warning once.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 
@@ -101,19 +110,21 @@ import { ColorManagement } from '../../math/ColorManagement.js';
 import {
 	DoubleSide, BackSide, SRGBColorSpace, NoToneMapping, NeutralToneMapping, ACESFilmicToneMapping, PCFShadowMap, LinearFilter, NearestFilter,
 	RGBAFormat, UnsignedByteType, HalfFloatType, ClampToEdgeWrapping, MirroredRepeatWrapping, TangentSpaceNormalMap, SRGBTransfer,
-	EquirectangularReflectionMapping, NoBlending, NormalBlending, AdditiveBlending
+	EquirectangularReflectionMapping, NoBlending, NormalBlending, AdditiveBlending, CubeReflectionMapping, CubeRefractionMapping
 } from '../../constants.js';
 import { Vector4 } from '../../math/Vector4.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 8;
+const VERSION = 9;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 86;
+const DRAW_WORDS = 97;
+const DRAW_ENV = 86; // a draw's own environment (version 9): ENV_SCENE_WORDS from here
 const ENV_HEAD_WORDS = 13;
 const ENV_SCENE_WORDS = 11;
 const BACKGROUND_WORDS = 13;
 const GAIN_WORDS = 11;
+const CUBE_WORDS = 12; // a cube texture's: each face's offset and bytes
 const ENV_PMREM = 0;
 const ENV_CUBE = 1;
 const MAX_CUBE_SIDE = 1024;
@@ -138,6 +149,7 @@ const TEXTURE_GAIN_MAP = 16;
 const TEXTURE_HALF = 32;
 const TEXTURE_CLAMP_S = 64;
 const TEXTURE_CLAMP_T = 128;
+const TEXTURE_CUBE = 256;
 const FLAG_DOUBLE_SIDE = 1;
 const FLAG_MESH_COLOURS = 2;
 const FLAG_BACK_SIDE = 4;
@@ -289,7 +301,8 @@ class AeRenderer {
 		const shadows = this.shadowMap.enabled === true;
 		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
 		const screen = _screen.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
-		const w = { lights, draws, textures, meshes, sets, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen };
+		const envs = [];
+		const w = { lights, draws, textures, meshes, sets, envs, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen };
 		scene.traverseVisible( ( object ) => this._visit( object, w ) );
 
 		// The transparent draws after the opaque ones, in three.js's order
@@ -328,7 +341,6 @@ class AeRenderer {
 		// textures and instance sets go in this batch with the frame's. Or
 		// a PMREM of an equirectangular texture (the texture itself, which
 		// three.js makes a PMREM of, or AePMREMGenerator.fromEquirectangular's).
-		const envs = [];
 		let environment = 0;
 		const pmrem = scene.environment;
 		if ( pmrem ) {
@@ -341,13 +353,13 @@ class AeRenderer {
 
 				environment = this._equirect( pmrem.aeSource.equirectangular, ENV_PMREM, envs, textures, pmrem );
 
-			} else if ( pmrem.isTexture === true && pmrem.mapping === EquirectangularReflectionMapping ) {
+			} else if ( pmrem.isTexture === true && ( pmrem.mapping === EquirectangularReflectionMapping || isCube( pmrem ) ) ) {
 
 				environment = this._equirect( pmrem, ENV_PMREM, envs, textures, null );
 
 			} else {
 
-				this._warn( 'scene.environment that is not a PMREM of a scene or an equirectangular texture' );
+				this._warn( 'scene.environment that is not a PMREM of a scene, an equirectangular texture or a cube texture' );
 
 			}
 
@@ -366,16 +378,19 @@ class AeRenderer {
 				back.id = this._environment( sb, envs, textures, meshes, sets, seenDerived, seenSets );
 				back.blur = blur;
 
-			} else if ( sb.isTexture === true && sb.mapping === EquirectangularReflectionMapping ) {
+			} else if ( sb.isTexture === true && ( sb.mapping === EquirectangularReflectionMapping || isCube( sb ) ) ) {
 
-				// WebGLEnvironments: its PMREM to be blurred, else a plain cube.
+				// WebGLEnvironments: its PMREM to be blurred, else a plain
+				// cube (a cube texture's own faces, three.js's backgroundCube
+				// reading it with flipEnvMap -1, as its plain cube is made).
+				if ( isCube( sb ) && ( scene.backgroundRotation.x !== 0 || scene.backgroundRotation.y !== 0 || scene.backgroundRotation.z !== 0 ) ) this._warn( 'a cube texture background turned by backgroundRotation (drawn unturned)' );
 				back.id = this._equirect( sb, blur > 0 ? ENV_PMREM : ENV_CUBE, envs, textures, null );
 				back.blur = blur;
 				if ( ColorManagement.getTransfer( sb.colorSpace ) === SRGBTransfer ) back.flags = BACKGROUND_NO_TONE;
 
 			} else {
 
-				this._warn( 'scene.background that is not a colour, a PMREM of a scene or an equirectangular texture' );
+				this._warn( 'scene.background that is not a colour, a PMREM of a scene, an equirectangular texture or a cube texture' );
 
 			}
 
@@ -619,7 +634,23 @@ class AeRenderer {
 		}
 
 		const set = object.isInstancedMesh ? this._set( object, w.sets, w.seenSets ) : null;
-		const draw = { id, object, material, kind, coloured, map, alphaMap, more, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
+		// The standard material's own envMap (version 9): WebGLCubeUVMaps
+		// makes it a PMREM (of a cube texture, fromCubemap; of an
+		// equirectangular one, fromEquirectangular), which lights it in the
+		// scene's environment's place.
+		let own = 0;
+		const envMap = kind === MATERIAL_STANDARD ? material.envMap : null;
+		if ( envMap ) {
+
+			if ( w.env ) this._warn( "a material's envMap in an environment's scene" );
+			else if ( envMap.isAePMREM === true && envMap.aeSource && envMap.aeSource.scene ) own = this._environment( envMap, w.envs, w.textures, w.meshes, w.sets, w.seenDerived, w.seenSets );
+			else if ( envMap.isAePMREM === true && envMap.aeSource && envMap.aeSource.equirectangular ) own = this._equirect( envMap.aeSource.equirectangular, ENV_PMREM, w.envs, w.textures, envMap );
+			else if ( envMap.isTexture === true && ( envMap.mapping === EquirectangularReflectionMapping || isCube( envMap ) ) ) own = this._equirect( envMap, ENV_PMREM, w.envs, w.textures, null );
+			else this._warn( 'an envMap that is not a cube texture, an equirectangular texture or a PMREM' );
+
+		}
+
+		const draw = { id, object, material, kind, coloured, map, alphaMap, more, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
 		if ( material.depthWrite === false || material.depthTest === false ) this._warn( 'depthWrite or depthTest false (depth is tested and written)' );
 		if ( draw.transparent && ! w.env ) {
 
@@ -689,7 +720,7 @@ class AeRenderer {
 
 	}
 
-	// An equirectangular texture's environment of `kind` (its PMREM, or a
+	// An equirectangular texture's or a cube texture's environment of `kind` (its PMREM, or a
 	// plain cube for a sharp background): its id, the texture queued as a
 	// map is, the environment queued to be made the first time it is seen
 	// (again when the texture's version moves). `owner`: the
@@ -702,7 +733,30 @@ class AeRenderer {
 		if ( map === 0 ) return 0;
 		const image = texture.image;
 		let side;
-		if ( kind === ENV_PMREM ) {
+		if ( isCube( texture ) ) {
+
+			// A cube texture's: PMREMGenerator's cubeSize for fromCubemap
+			// (its faces' width, a power of two, 256 at least; ae3d's 512 at
+			// most), or its faces' width for a plain cube.
+			const width = image[ 0 ].width;
+			if ( kind === ENV_PMREM ) {
+
+				side = Math.max( 256, Math.pow( 2, Math.floor( Math.log2( Math.max( 1, width ) ) ) ) );
+				if ( side > 512 ) {
+
+					this._warn( 'a cube texture\'s PMREM over 512 a side (made 512)' );
+					side = 512;
+
+				}
+
+			} else {
+
+				side = Math.min( MAX_CUBE_SIDE, Math.max( 16, Math.pow( 2, Math.floor( Math.log2( Math.max( 1, width ) ) ) ) ) );
+				if ( side !== width ) this._warn( 'a background cube not ' + width + ' a side (made ' + side + ')' );
+
+			}
+
+		} else if ( kind === ENV_PMREM ) {
 
 			// PMREMGenerator's cubeSize: the width over 4, a power of two,
 			// 64 to 512 here.
@@ -839,7 +893,7 @@ class AeRenderer {
 		const bytes = this._bytes( texture );
 		if ( ! bytes ) {
 
-			if ( texture.image ) this._warn( 'a map without its file\'s bytes (load it with AeTextureLoader, or make it a DataTexture of RGBA bytes)' );
+			if ( texture.image && ! isCube( texture ) ) this._warn( 'a map without its file\'s bytes (load it with AeTextureLoader, or make it a DataTexture of RGBA bytes)' );
 			return 0;
 
 		}
@@ -869,6 +923,7 @@ class AeRenderer {
 
 		const image = texture.image;
 		if ( ! image ) return null;
+		if ( isCube( texture ) ) return this._cubeBytes( texture );
 		if ( image.aeBytes ) return image.aeBytes;
 		if ( ! texture.isDataTexture || ! image.data || texture.format !== RGBAFormat || texture.type !== UnsignedByteType ) return null;
 		if ( texture.flipY === true ) this._warn( 'a DataTexture with flipY true' );
@@ -892,6 +947,34 @@ class AeRenderer {
 
 	}
 
+	// A cube texture's six image files (AeCubeTextureLoader's bytes, px, nx,
+	// py, ny, pz, nz), one after another, made once a version, with where
+	// each is (texture._aeCube.places, its offset and bytes); null till all
+	// six have come.
+	_cubeBytes( texture ) {
+
+		const images = texture.image;
+		if ( images.length !== 6 ) return null;
+		for ( let k = 0; k < 6; k ++ ) if ( ! images[ k ] || ! images[ k ].aeBytes ) return null;
+		if ( texture._aeCube && texture._aeCube.version === texture.version ) return texture._aeCube.bytes;
+		let total = 0;
+		for ( let k = 0; k < 6; k ++ ) total += images[ k ].aeBytes.length;
+		const bytes = new Uint8Array( total );
+		const places = [];
+		let at = 0;
+		for ( let k = 0; k < 6; k ++ ) {
+
+			bytes.set( images[ k ].aeBytes, at );
+			places.push( at, images[ k ].aeBytes.length );
+			at += images[ k ].aeBytes.length;
+
+		}
+
+		texture._aeCube = { version: texture.version, bytes, places };
+		return bytes;
+
+	}
+
 	_textureGone( texture ) {
 
 		texture.removeEventListener( 'dispose', this._onTextureDispose );
@@ -911,7 +994,8 @@ class AeRenderer {
 
 	_mapsWarned( material, kind ) {
 
-		const not = [ 'lightMap', 'bumpMap', 'displacementMap', 'specularMap', 'envMap' ];
+		const not = [ 'lightMap', 'bumpMap', 'displacementMap', 'specularMap' ];
+		if ( kind !== MATERIAL_STANDARD ) not.push( 'envMap' );
 		if ( kind === MATERIAL_BASIC ) not.push( 'aoMap' );
 		for ( const map of not ) {
 
@@ -1252,13 +1336,24 @@ class AeRenderer {
 		f[ at + 56 ] = more[ 0 ] !== 0 ? material.normalScale.y : 1;
 		f[ at + 78 ] = more[ 3 ] !== 0 ? material.aoMapIntensity : 1;
 
+		// Its own environment (version 9: the material's envMap, a PMREM),
+		// its envMapIntensity and its envMapRotation as WebGLMaterials makes
+		// the uniform for a PMREM (the rotation's matrix, transposed), a
+		// column at a time; none: intensity 1, unturned.
+		const own = env ? 0 : d.own || 0;
+		u[ at + DRAW_ENV ] = own;
+		f[ at + DRAW_ENV + 1 ] = own !== 0 ? material.envMapIntensity : 1;
+		if ( own !== 0 ) _rotation3.setFromMatrix4( _rotation4.makeRotationFromEuler( material.envMapRotation ) ).transpose();
+		else _rotation3.identity();
+		f.set( _rotation3.elements, at + DRAW_ENV + 2 );
+
 	}
 
-	// One batch, ae3d.batch's layout version 7, all 32-bit little-endian words.
+	// One batch, ae3d.batch's layout version 9, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
-		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
+		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( isCube( t.texture ) ? CUBE_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
@@ -1320,6 +1415,19 @@ class AeRenderer {
 			const flip = tx.flipY === false && tx.image.aeBytes !== undefined;
 			if ( tx.wrapS === MirroredRepeatWrapping || tx.wrapT === MirroredRepeatWrapping ) this._warn( 'MirroredRepeatWrapping (it repeats)' );
 			u[ at ++ ] = t.id; u[ at ++ ] = bytes.length;
+			if ( isCube( tx ) ) {
+
+				// A cube texture: its colours sRGB or not, then where each
+				// of its six files is.
+				u[ at ++ ] = TEXTURE_CUBE | ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 );
+				u.set( tx._aeCube.places, at );
+				at += CUBE_WORDS;
+				new Uint8Array( buffer, at * 4, bytes.length ).set( bytes );
+				at += ( bytes.length + 3 ) >> 2;
+				continue;
+
+			}
+
 			u[ at ++ ] = gain ? ( TEXTURE_GAIN_MAP | ( tx.type === HalfFloatType ? TEXTURE_HALF : 0 ) ) :
 				( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 ) |
 				( flip ? TEXTURE_FLIP : 0 ) | ( tx.wrapS === ClampToEdgeWrapping ? TEXTURE_CLAMP_S : 0 ) | ( tx.wrapT === ClampToEdgeWrapping ? TEXTURE_CLAMP_T : 0 );
@@ -1463,6 +1571,15 @@ class AeRenderer {
 		return buffer;
 
 	}
+
+}
+
+// A cube texture of six images (CubeTextureLoader's), read as a reflection
+// or a refraction (the standard material reads either as a reflection).
+function isCube( texture ) {
+
+	return texture.isCubeTexture === true && texture.isRenderTargetTexture !== true &&
+		( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) && Array.isArray( texture.image );
 
 }
 

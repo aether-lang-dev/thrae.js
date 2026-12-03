@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_marchingcubes):
+  its camera, lights and background, a MarchingCubes of resolution 28 (the
+  examples' own, as the page has it), its field filled at TIME by the
+  example's updateCubes (the page's cubes.js, which is that function: ten
+  blobs and the floor), at ?w=&h= pixels, without antialiasing (ae3d's
+  canvas has none yet). It is drawn twice: with the example's shiny
+  material, its envMap the SwedishRoyalCastle cube texture ('pose'), and
+  with its matte one ('matte'), each canvas's PNG put into the page as
+  text, for make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { MarchingCubes } from '../../../examples/jsm/objects/MarchingCubes.js';
+		import { OrbitControls } from '../../../examples/jsm/controls/OrbitControls.js';
+		import { updateCubes } from '../cubes.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 350 );
+		const TIME = 3.0;
+
+		const camera = new THREE.PerspectiveCamera( 45, W / H, 1, 10000 );
+		camera.position.set( - 500, 500, 1500 );
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0x050505 );
+
+		const light = new THREE.DirectionalLight( 0xffffff, 3 );
+		light.position.set( 0.5, 0.5, 1 );
+		scene.add( light );
+
+		const pointLight = new THREE.PointLight( 0xff7c00, 3, 0, 0 );
+		pointLight.position.set( 0, 0, 100 );
+		scene.add( pointLight );
+
+		const ambientLight = new THREE.AmbientLight( 0x323232, 3 );
+		scene.add( ambientLight );
+
+		const path = '../../../examples/textures/cube/SwedishRoyalCastle/';
+		const format = '.jpg';
+		const urls = [
+			path + 'px' + format, path + 'nx' + format,
+			path + 'py' + format, path + 'ny' + format,
+			path + 'pz' + format, path + 'nz' + format
+		];
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		// The example's controls, which turn the camera to their target.
+		const controls = new OrbitControls( camera, renderer.domElement );
+		controls.minDistance = 500;
+		controls.maxDistance = 5000;
+
+		new THREE.CubeTextureLoader().load( urls, ( reflectionCube ) => {
+
+			const shiny = new THREE.MeshStandardMaterial( { color: 0x9c0000, envMap: reflectionCube, roughness: 0.1, metalness: 1.0 } );
+			const matte = new THREE.MeshPhongMaterial( { specular: 0x494949, shininess: 1 } );
+
+			const effect = new MarchingCubes( 28, shiny, true, true, 100000 );
+			effect.position.set( 0, 0, 0 );
+			effect.scale.set( 700, 700, 700 );
+			effect.enableUvs = false;
+			effect.enableColors = false;
+			scene.add( effect );
+
+			updateCubes( effect, TIME, 10, true, false, false, 'shiny' );
+
+			const shot = ( id ) => {
+
+				renderer.render( scene, camera );
+				const pre = document.createElement( 'pre' );
+				pre.id = id;
+				pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+				document.body.appendChild( pre );
+
+			};
+
+			shot( 'pose' );
+			effect.material = matte;
+			shot( 'matte' );
+			const said = document.createElement( 'pre' );
+			said.id = 'said';
+			const gl = renderer.getContext();
+			const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+			said.textContent = `${effect.geometry.drawRange.count / 3} triangles; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+			document.body.appendChild( said );
+
+		} );
+	</script>
+</body>
+</html>

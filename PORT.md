@@ -174,10 +174,35 @@ Why this shape:
     sae-accelerators' new `objarr:w`). Its reference pose is held to
     `WebGLRenderer`'s picture of it (README).
 
+12. Marching cubes, cube textures and a material's own envMap (2026-12-03,
+    `sae-port/marchingcubes/`): `webgl_marchingcubes`, ten metaballs over a
+    floor in a 28-cubed field, filled and polygonized each frame by the
+    examples' `MarchingCubes` in JavaScript (as upstream ships it), the
+    geometry's drawRange the triangles made, drawn with the example's
+    shiny `MeshStandardMaterial` (metalness 1, roughness 0.1) whose own
+    `envMap` is the SwedishRoyalCastle cube texture. `AeCubeTextureLoader`
+    (three-sae.js's `CubeTextureLoader`) keeps the six files' bytes;
+    `AeRenderer` sends them as one cube texture, and a draw names its
+    material's envMap as an environment of its own, with its
+    envMapIntensity and envMapRotation, in the scene's environment's place
+    (ae3d.batch version 9, aether-lang-dev/ae3d PR `feat/batch-cube`: the
+    cube's PMREM made as `PMREMGenerator.fromCubemap` makes it, flipEnvMap
+    -1; a cube texture can be scene.environment and scene.background too).
+    ae3d's vertex shaders now make each normal a unit normal before it is
+    interpolated, as three.js's normal_vertex does: MarchingCubes' normals
+    are the field's gradients, of all lengths, and its blobs' sharp
+    reflections moved by a pixel without it. MarchingCubes' methods are
+    closures its constructor makes; sae-accelerators' marker takes them
+    (`MarchingCubes.this.update`, hashed with the constructor around it),
+    and `sae-port/accel` routes all six, `update`'s kernel polygonizing
+    every cell in one call. Its reference pose is held to `WebGLRenderer`'s
+    picture of it (README: on the same llvmpipe, every pixel within 1/255).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
-decision, and ae3d's motion code is Nic's); `fromCubemap` and cube
-textures (`CubeTextureLoader`) as an environment or a background, a
-material's own `envMap`; a geometry's own tangents (`USE_TANGENT`) and a
+decision, and ae3d's motion code is Nic's); a Lambert's or Phong's own
+`envMap` (three.js's envmap_fragment: reflection or refraction mixed by
+`combine` and `reflectivity`, the marching cubes example's chrome and
+liquid); a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
 and displacement maps; `MeshPhysicalMaterial` (clearcoat, sheen,
 transmission, iridescence: the glTF extensions); the glTF compression
