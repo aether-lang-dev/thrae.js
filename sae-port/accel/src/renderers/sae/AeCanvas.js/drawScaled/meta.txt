@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: src/renderers/sae/AeCanvas.js drawScaled, the 2D canvas
+# stand-in's drawImage (an image drawn magnified, read between its pixels),
+# as a shell route: every destination pixel in one kernel call when the
+# source is opaque.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module src/renderers/sae/AeCanvas.js
+function drawScaled
+hash be539188b19cdda1fae7f2c07be83edf3f339eef2bcc615d6bdd79108ff642a1
+shell shell.js
+# refs: taken when the module has loaded
+ref Math
+ref Math.floor
+ref Math.min
+ref Math.max
+kernel scaled
+kspec scaled params refs src sw sh dst dw x0 y0 x1 y1 ox oy sx sy smooth
+# Math, as code finds it, and the three the loops call
+kspec scaled global Math refs.0
+kspec scaled same refs.0.floor refs.1
+kspec scaled same refs.0.min refs.2
+kspec scaled same refs.0.max refs.3
+# numbers 0-11 (aot.ae's header has their order)
+kspec scaled num sw
+kspec scaled num sh
+kspec scaled num dw
+kspec scaled num x0
+kspec scaled num y0
+kspec scaled num x1
+kspec scaled num y1
+kspec scaled num ox
+kspec scaled num oy
+kspec scaled num sx
+kspec scaled num sy
+kspec scaled enum smooth =false =true
+# arrays 0, 1: the source's bytes, the destination's (written)
+kspec scaled ta:u8c|u8 src
+kspec scaled ta:u8cw dst

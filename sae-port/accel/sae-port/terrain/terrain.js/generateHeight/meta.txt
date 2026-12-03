@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: sae-port/terrain/terrain.js generateHeight, the terrain
+# example's heightmap, as a shell route: the function as written up to
+# its loops, then its four octaves of ImprovedNoise in one kernel call.
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module sae-port/terrain/terrain.js
+function generateHeight
+hash 6b552c4a8654d3e8c01135be4eb1ef316670e07e0341b406e89203d95543ad67
+shell shell.js
+# The functions the kernel transcribes, by content: noise's hash covers its
+# module's fade, grad, the permutation table and lerp's binding;
+# MathUtils.lerp is named by import there, so it is covered here.
+covers examples/jsm/math/ImprovedNoise.js ImprovedNoise.noise 6b9b000f4172ef59b1dca116d4d78f024eff431d2000510fcdcd177576ed64db
+covers src/math/MathUtils.js lerp b516c538146a2ba7a4abee52c36ba70d4764b44980bcf1334a5eac217ddb2a8d
+# refs: taken when the module has loaded
+ref Math
+ref Math.floor
+ref Math.abs
+ref ImprovedNoise.prototype.noise
+kernel heights
+kspec heights params refs data perlin width size z
+# Math, as code finds it, its floor (noise's) and abs (the loop's)
+kspec heights global Math refs.0
+kspec heights same refs.0.floor refs.1
+kspec heights same refs.0.abs refs.2
+# the noise the loop calls, ImprovedNoise's own
+kspec heights same perlin.noise refs.3
+# numbers 0-2 (aot.ae's header has their order)
+kspec heights num width
+kspec heights num size
+kspec heights num z
+# arrays 0: the heights (written)
+kspec heights ta:u8w data

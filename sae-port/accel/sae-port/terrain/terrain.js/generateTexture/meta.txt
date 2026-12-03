@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js's own: sae-port/terrain/terrain.js generateTexture, the terrain
+# example's texture, as a shell route: the function as written, its two
+# pixel loops each a kernel: `shade` (the heightmap's pixels shaded by the
+# slope toward the sun: Vector3's normalize and dot, transcribed) and
+# `noise` (each pixel of the canvas four times the size lifted by
+# ~~(Math.random() * 5), the example's seeded generator, transcribed; the
+# shell stores back the seed it leaves).
+source github.com/aether-lang-dev/thrae.js
+versions sae-port
+license MIT
+module sae-port/terrain/terrain.js
+function generateTexture
+hash 9ade74df3547a659a3610417c75faf1276564bed7f3a35229c655d9698788367
+shell shell.js
+covers src/math/Vector3.js Vector3.normalize a750d5d47d7ed0f2a6abc8f07a8a2b818545a510b19eead89bd0510e4c38c0f0
+covers src/math/Vector3.js Vector3.divideScalar 7a77e3315db7da2ae645d9bd290d252f94c20260a43e5489cebe93896685120d
+covers src/math/Vector3.js Vector3.multiplyScalar 62e8a188416508662de932ab4282d3a2e8212f460aed39f741debfc58c8a2942
+covers src/math/Vector3.js Vector3.length 846c7b4fc4ceab211edfdb26a16d44bdfaa06c24c04079481a540cc686ed12b8
+covers src/math/Vector3.js Vector3.dot 8571b5c37ffc690552b3fab61110eca21edf80dfa717fb96abfd5dac5086374a
+covers sae-port/terrain/terrain.js seededRandom 9ab4bfadc8a301979437d88f68c23d6d1720c138a7ff0a24535ad9c667bc7c1d
+# refs: taken when the module has loaded
+ref Math
+ref Math.sqrt
+ref Vector3.prototype.normalize
+ref Vector3.prototype.divideScalar
+ref Vector3.prototype.multiplyScalar
+ref Vector3.prototype.length
+ref Vector3.prototype.dot
+ref seededRandom
+ref Math.sin
+ref Math.floor
+# refs[10]: the noise kernel's result, the seed it leaves
+ref new Float64Array( 1 )
+kernel shade
+kspec shade params refs imageData data width sun vector3
+# Math, as code finds it, and its sqrt (Vector3.length's)
+kspec shade global Math refs.0
+kspec shade same refs.0.sqrt refs.1
+# the vector's methods the loop calls, and the ones normalize calls, the originals
+kspec shade same vector3.normalize refs.2
+kspec shade same vector3.divideScalar refs.3
+kspec shade same vector3.multiplyScalar refs.4
+kspec shade same vector3.length refs.5
+kspec shade same vector3.dot refs.6
+# the loop's stores to the vector run nothing (the vector is the
+# function's own and goes nowhere, so the values the loop leaves in it
+# are not stored)
+kspec shade writable vector3.x vector3.y vector3.z
+# numbers 0-3 (aot.ae's header has their order)
+kspec shade num width
+kspec shade num sun.x
+kspec shade num sun.y
+kspec shade num sun.z
+# arrays 0, 1: the canvas's pixels (written), the heights
+kspec shade ta:u8cw imageData
+kspec shade ta:u8 data
+kernel noise
+kspec noise params refs imageData random
+# Math, as code finds it; its random the example's generator, whose sin and
+# floor are Math's own
+kspec noise global Math refs.0
+kspec noise same refs.0.random refs.7
+kspec noise same refs.0.sin refs.8
+kspec noise same refs.0.floor refs.9
+# the generator's seed: number 0, stored back by the shell
+kspec noise num random.seed
+kspec noise writable random.seed
+# arrays 0, 1: the pixels (written), the result
+kspec noise ta:u8cw imageData
+kspec noise ta:f64w refs.10

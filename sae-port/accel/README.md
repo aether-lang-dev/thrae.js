@@ -178,6 +178,62 @@ twenty ways, and the test catches each. Not reachable from the page's
 bundle, so not tested: a triTable edited at run time (the module exports
 it; the kernel checks it all the same).
 
+| Function | What it does |
+|---|---|
+| `generateHeight` (sae-port/terrain/terrain.js) | the terrain example's heightmap: its four octaves of ImprovedNoise (`ImprovedNoise.noise`, its table, fade and grad, and `MathUtils.lerp` transcribed) added to the heights in one call |
+| `generateTexture` (sae-port/terrain/terrain.js) | two kernels: `shade`, every pixel of the heightmap's canvas shaded by its slope toward the sun (`Vector3`'s normalize, divideScalar, multiplyScalar, length and dot transcribed; a height outside the array NaN, its pixel 0); `noise`, every pixel of the canvas four times the size lifted by `~~(Math.random() * 5)`, the example's seeded generator (`seededRandom`: `Math.sin(seed++) * 10000`'s fraction), the seed it leaves stored back by the shell |
+| `drawScaled` (src/renderers/sae/AeCanvas.js) | AeCanvas's drawImage, magnified: every destination pixel read between the four source pixels around its centre, held at the edges, rounded; an opaque source only (else the loop) |
+
+The terrain example's cost is at start-up, once (sae-port/terrain): its
+generation is two functions of thrae.js's (`terrain.js`), the example's
+line for line but for the generator's seed on an object (`random.seed`,
+where the example keeps it in a closure: a kernel reads it, the shell
+stores it back) and the canvas made by a function passed in. Its stores go
+into a Uint8Array (the heights) and Uint8ClampedArrays (the pixels), so
+sae-accelerators' io gained `io.set_int`, which converts a Number as the
+typed array's store does. The spec words are global, same, num, enum,
+writable and ta (u8, u8c, f64), all in sae's own dispatcher; no objarr:w.
+Each kernel checks before it writes: whole widths and sizes, finite
+offsets, scales and seed, an opaque source, no array it writes sharing a
+byte with one it reads (drawScaled's is defensive: it goes through the
+pixels in the loop's own order, so a canvas drawn onto itself comes out
+the same either way). The start-up (sae-accelerators'
+harness/terrain-thrae.sh: profile.js, a process a run, the median of 5;
+the hash line `f1f960d2` identical unrouted, routed and under Node, on
+both machines), ms:
+
+| ms | heightmap | texture (its drawImage) | the start-up, to the first batch |
+|---|--:|--:|--:|
+| Mac (M6), unrouted | 231.7 | 553.5 (425.1) | 873.6 |
+| Mac (M6), routed | 2.8 | 25.3 (12.7) | 115.2 |
+| Mac (M6), Node (V8 JIT) | 12.6 | 19.1 (9.6) | 41.7 |
+| cachyos (N100), unrouted | 556.0 | 1460.1 (1114.9) | 2239.5 |
+| cachyos (N100), routed | 26.0 | 147.4 (85.8) | 407.1 |
+| cachyos (N100), Node (V8 JIT) | 35.7 | 70.7 (32.2) | 142.7 |
+
+The routed heightmap is quicker than V8's (its noise inlined), the
+texture close to it; what is left is the geometry (PlaneGeometry's
+vertices and rotateX, about 87 ms on the Mac, 229 on the N100, not
+routed). In sae, a routes build takes the page's first picture from about
+4.6 s to 1.1 s on cachyos (sae-port/terrain/README.md).
+
+`terrain-test.js` runs the three: the example's sizes and small ones
+(heights 1 by 1 to 700 by 2, fractional, 0, NaN and negative sizes;
+textures of 1 by 1 to 9 by 4, heights shorter and longer than the canvas,
+every height 0 and 255, the generator seeded at 0, -0, fractions, 2^52;
+drawImage at 4, 2.5 by 3 and 0.5 times, offset, into a rectangle, without
+smoothing, clipped, a pixel wide, an ImageData of Uint8Array bytes) and the
+cases that must fall back (a source not opaque, a canvas drawn onto
+itself, NaN and infinite transforms, smoothing not a boolean, Float32
+sources, a short source, heights an Array or a Float32Array, heights
+sharing the pixels' bytes, a fractional width, pixels a Uint8Array,
+Vector3's normalize, dot and length patched, Math's sqrt, sin, floor, abs,
+min and random replaced or patched, the seed a string, behind a getter,
+read-only, ImprovedNoise.noise patched, Math replaced). 184 lines,
+identical routed, marked unrouted and unmarked; sae-accelerators'
+harness/planted-terrain.sh breaks the kernels, the shell and io.set_int 26
+ways, and the test catches each.
+
 `test.js` drives the first four through `_mesh`: morphed and flat meshes of
 every shape they take, and the cases they must refuse. `instancing-test.js`
 runs `moveInstances` on small meshes: frames with the sweep off and on,
@@ -201,6 +257,8 @@ BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../
 NODE=node harness/drawrange-thrae.sh
 BUNDLE=target/thrae-mc-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/marchingcubes-test.js
 NODE=node harness/marchingcubes-thrae.sh
+BUNDLE=target/thrae-tr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/terrain-test.js
+NODE=node harness/terrain-thrae.sh
 ```
 
 Not measured: the GPU helper's side, sae's page host (these are the

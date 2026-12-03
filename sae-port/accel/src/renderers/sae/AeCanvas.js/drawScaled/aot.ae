@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// AeCanvas's drawScaled (src/renderers/sae/AeCanvas.js: the 2D canvas
+// stand-in's drawImage, magnified), every destination pixel in one call,
+// in the loops' own operations and order (-ffp-contract=off): each pixel's
+// centre mapped back into the source ((x + 0.5 - ox) * sx across), the
+// four source pixels around it (smooth) or the nearest, held at the
+// source's edges (Math.min and Math.max), weighted, each channel stored
+// as Math.floor(c + 0.5), converted as the Uint8ClampedArray's store
+// converts it (io.set_int); a store past the destination's end dropped.
+//
+// It takes an opaque source only (every alpha 255), where the loop's
+// `a >= 254.5` always holds and its `over` is never called; else it
+// declines and the loop runs. Every check comes before the first write:
+// sw and sh whole numbers 1 to 65,536 and the source at least sw * sh * 4
+// long, dw, x0, y0, x1 and y1 whole numbers 0 to 2^31, ox, oy, sx and sy
+// finite, the two arrays not sharing a byte.
+//
+// io: numbers 0 sw, 1 sh, 2 dw, 3 x0, 4 y0, 5 x1, 6 y1, 7 ox, 8 oy, 9 sx,
+// 10 sy, 11 smooth (0 false, 1 true); arrays 0 src (u8c or u8), 1 dst
+// (u8c, written).
+import io
+import std.math
+
+whole(v: float, hi: float) -> int {
+    if v >= 0.0 && v <= hi && v == math.floor(v) { return 1 }
+    return 0
+}
+
+finite(v: float) -> int {
+    if v > 0.0 - 1.0e300 && v < 1.0e300 { return 1 }
+    return 0
+}
+
+// Math.min(hi, Math.max(0, v)) for the v here (finite).
+held(v: float, hi: float) -> float {
+    m = v
+    if !(m > 0.0) { m = 0.0 }
+    if hi < m { m = hi }
+    return m
+}
+
+put(h: io.Io, i: long, v: float) -> int {
+    if i < io.len(h, 1) { io.set_int(h, 1, i, v) }
+    return 0
+}
+
+scaled(h: io.Io) -> int {
+    sw = io.num(h, 0)
+    sh = io.num(h, 1)
+    dw = io.num(h, 2)
+    x0 = io.num(h, 3)
+    y0 = io.num(h, 4)
+    x1 = io.num(h, 5)
+    y1 = io.num(h, 6)
+    ox = io.num(h, 7)
+    oy = io.num(h, 8)
+    sx = io.num(h, 9)
+    sy = io.num(h, 10)
+    smooth = io.num(h, 11) == 1.0
+    if whole(sw, 65536.0) == 0 || whole(sh, 65536.0) == 0 || sw < 1.0 || sh < 1.0 { return 1 }
+    if whole(dw, 2147483648.0) == 0 || whole(x0, 2147483648.0) == 0 || whole(y0, 2147483648.0) == 0 { return 1 }
+    if whole(x1, 2147483648.0) == 0 || whole(y1, 2147483648.0) == 0 { return 1 }
+    if finite(ox) == 0 || finite(oy) == 0 || finite(sx) == 0 || finite(sy) == 0 { return 1 }
+    long pixels = (sw as long) * (sh as long)
+    if io.len(h, 0) < pixels * 4 { return 1 }
+    if io.overlap(h, 0, 1) == 1 { return 1 }
+    long k = 0
+    while k < pixels {
+        if io.integer(h, 0, k * 4 + 3) != 255 { return 1 }
+        k = k + 1
+    }
+    long swl = sw as long
+    y = y0
+    while y < y1 {
+        v = (y + 0.5 - oy) * sy
+        r0 = 0.0
+        r1 = 0.0
+        fy = 0.0
+        if smooth {
+            fv = v - 0.5
+            iy = math.floor(fv)
+            fy = fv - iy
+            r0 = held(iy, sh - 1.0) * sw
+            r1 = held(iy + 1.0, sh - 1.0) * sw
+        } else {
+            r0 = held(math.floor(v), sh - 1.0) * sw
+            r1 = r0
+        }
+        x = x0
+        while x < x1 {
+            u = (x + 0.5 - ox) * sx
+            c0 = 0.0
+            c1 = 0.0
+            fx = 0.0
+            if smooth {
+                fu = u - 0.5
+                ix = math.floor(fu)
+                fx = fu - ix
+                c0 = held(ix, sw - 1.0)
+                c1 = held(ix + 1.0, sw - 1.0)
+            } else {
+                c0 = held(math.floor(u), sw - 1.0)
+                c1 = c0
+            }
+            long p00 = ((r0 + c0) as long) * 4
+            long p10 = ((r0 + c1) as long) * 4
+            long p01 = ((r1 + c0) as long) * 4
+            long p11 = ((r1 + c1) as long) * 4
+            w00 = (1.0 - fx) * (1.0 - fy)
+            w10 = fx * (1.0 - fy)
+            w01 = (1.0 - fx) * fy
+            w11 = fx * fy
+            long o = ((y * dw + x) as long) * 4
+            q = 0
+            while q < 4 {
+                c = (io.integer(h, 0, p00 + q) as float) * w00 + (io.integer(h, 0, p10 + q) as float) * w10 +
+                    (io.integer(h, 0, p01 + q) as float) * w01 + (io.integer(h, 0, p11 + q) as float) * w11
+                _p = put(h, o + q, math.floor(c + 0.5))
+                q = q + 1
+            }
+            x = x + 1.0
+        }
+        y = y + 1.0
+    }
+    return 0
+}
