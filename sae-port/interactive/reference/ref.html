@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_interactive_cubes):
+  its camera, light and background, its 2,000 cubes made by the page's
+  picking.js (addCubes, from the same seeded generator), the world matrices
+  made, then the example's render() at theta THETA with the pointer at
+  POINTER (picking.js's pick: three.js's own Raycaster, the nearest cube lit
+  with emissive red), at ?w=&h= pixels, without antialiasing (ae3d's canvas
+  has none yet). The canvas's PNG is put into the page as text, for
+  make_ref.sh to read with the browser's dump-dom, with the cube picked.
+  MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { addCubes, pick, seededRandom, SEED } from '../picking.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 470 );
+		const THETA = 50;
+		const POINTER = [ 0.3, - 0.2 ];
+
+		const camera = new THREE.PerspectiveCamera( 70, W / H, 0.1, 100 );
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0xf0f0f0 );
+
+		const light = new THREE.DirectionalLight( 0xffffff, 3 );
+		light.position.set( 1, 1, 1 ).normalize();
+		scene.add( light );
+
+		addCubes( scene, seededRandom( SEED ) );
+
+		const raycaster = new THREE.Raycaster();
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		const state = { camera, scene, raycaster, pointer: new THREE.Vector2( POINTER[ 0 ], POINTER[ 1 ] ), theta: THETA, INTERSECTED: null };
+		scene.updateMatrixWorld();
+		pick( state, 0 );
+		renderer.render( scene, camera );
+
+		const pre = document.createElement( 'pre' );
+		pre.id = 'pose';
+		pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+		document.body.appendChild( pre );
+		const said = document.createElement( 'pre' );
+		said.id = 'said';
+		const gl = renderer.getContext();
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		const picked = state.INTERSECTED ? scene.children.indexOf( state.INTERSECTED ) - 1 : - 1;
+		said.textContent = `cube ${picked} picked; ${renderer.info.render.calls} draws; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+		document.body.appendChild( said );
+	</script>
+</body>
+</html>

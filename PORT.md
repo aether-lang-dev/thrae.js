@@ -222,6 +222,29 @@ Why this shape:
     the noise and `AeCanvas`'s magnification, each a kernel. Its reference
     pose is held to `WebGLRenderer`'s picture of it (README).
 
+14. Picking, 2,000 draws and frustum culling (2026-12-03,
+    `sae-port/interactive/`): `webgl_interactive_cubes`, 2,000 cubes, each
+    its own `Mesh` of one `BoxGeometry` with a `MeshLambertMaterial` of its
+    own colour, the camera going slowly round them, and every frame a
+    `Raycaster` from the pointer through all 2,000 (three.js's
+    `intersectObjects`: `Mesh.raycast` on each, a bounding sphere, then the
+    triangles of the few the ray comes near) and the nearest lit with
+    emissive red. This time the JavaScript that costs is three.js's own
+    library code, not the page's: the raycast and the renderer's
+    `scene.updateMatrixWorld` over 2,000 objects; so its routes are in the
+    public collection (sae-accelerators' three.js pack: `Mesh.raycast`,
+    `Mesh._computeIntersections`, `Matrix4.invert`), where any three.js app
+    that raycasts takes them. The pointer is sae's `vg.on_move` over the
+    view, the example's `onPointerMove`. `AeRenderer` now culls as
+    `WebGLRenderer` does: a plain mesh outside the camera's frustum
+    (`Frustum.intersectsObject`) is not sent (about 540 of the 2,000 are
+    drawn), a mesh casting a shadow, an instance set and a morphed, skinned
+    or flat-shaded mesh always are. The batch's format needed nothing new
+    (version 10). The cubes' places and colours come from a seeded
+    generator (`picking.js`), so that its reference pose, and the cube
+    three.js's own `Raycaster` picks there, are held to `WebGLRenderer`'s
+    (README).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); a Lambert's or Phong's own
 `envMap` (three.js's envmap_fragment: reflection or refraction mixed by

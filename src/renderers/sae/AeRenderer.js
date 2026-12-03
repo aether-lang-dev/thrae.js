@@ -27,7 +27,8 @@
 // after the opaque ones in three.js's order for them (its
 // reversePainterSortStable: groupOrder, renderOrder, farthest first by the
 // bounding sphere's centre, then id; the opaque draws stay in the scene's
-// order, which the depth test makes all but the same); lit by
+// order, which the depth test makes all but the same; a plain mesh outside
+// the camera's frustum is not sent, as WebGLRenderer culls it); lit by
 // AmbientLights, a HemisphereLight, up to four DirectionalLights, two
 // SpotLights (a SpotLight's map projected) and two PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
@@ -114,6 +115,7 @@ import {
 	EquirectangularReflectionMapping, NoBlending, NormalBlending, AdditiveBlending, CubeReflectionMapping, CubeRefractionMapping
 } from '../../constants.js';
 import { Vector4 } from '../../math/Vector4.js';
+import { Frustum } from '../../math/Frustum.js';
 
 const MAGIC = 0x31424541; // "AEB1"
 const VERSION = 10;
@@ -192,6 +194,7 @@ const _rotation4 = new Matrix4();
 const _rotation3 = new Matrix3();
 const _clip = new Vector4();
 const _screen = new Matrix4();
+const _frustum = new Frustum();
 const MAPS = [ 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap' ]; // the draw's words 48 to 85, in order
 
 class AeRenderer {
@@ -211,7 +214,7 @@ class AeRenderer {
 		this.toneMappingExposure = 1;
 		this.shadowMap = { enabled: false, type: PCFShadowMap };
 		this.handle = gfx.scene( width, height );
-		this.info = { frame: 0, meshes: 0, draws: 0, lights: 0, bytes: 0, sent: 0 };
+		this.info = { frame: 0, meshes: 0, draws: 0, culled: 0, lights: 0, bytes: 0, sent: 0 };
 		this._clear = new Color( 0x000000 );
 		this._clearAlpha = 1;
 		this._sent = new Map(); // mesh id -> the versions sent
@@ -306,8 +309,11 @@ class AeRenderer {
 		const shadows = this.shadowMap.enabled === true;
 		if ( shadows && this.shadowMap.type !== PCFShadowMap ) this._warn( 'a shadow map type other than PCFShadowMap (drawn as PCF)' );
 		const screen = _screen.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
+		// The camera's frustum, as WebGLRenderer makes it to cull with
+		// (its projection times its view, in WebGL's clip space).
+		_frustum.setFromProjectionMatrix( screen );
 		const envs = [];
-		const w = { lights, draws, textures, meshes, sets, envs, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen };
+		const w = { lights, draws, textures, meshes, sets, envs, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen, culled: 0 };
 		scene.traverseVisible( ( object ) => this._visit( object, w ) );
 
 		// The transparent draws after the opaque ones, in three.js's order
@@ -414,6 +420,7 @@ class AeRenderer {
 		this.info.frame ++;
 		this.info.meshes = this._sent.size;
 		this.info.draws = draws.length;
+		this.info.culled = w.culled;
 		this.info.lights = lights.length;
 		this.info.bytes = batch.byteLength;
 		this.info.sent = meshes.length;
@@ -518,6 +525,23 @@ class AeRenderer {
 		const lines = object.isLine === true;
 		const points = object.isPoints === true;
 		if ( ! object.isMesh && ! lines && ! points ) return;
+		// Outside the camera's frustum, not drawn, as WebGLRenderer's
+		// projectObject culls (object.frustumCulled, Frustum.intersectsObject:
+		// the geometry's bounding sphere in world space). Only a plain mesh,
+		// drawn and nothing else: not one casting a shadow (its shadow may
+		// fall in view), not an instance set, a skinned, morphed or
+		// flat-shaded one (each a mesh of its own that culling would make
+		// and free over again), not lines or points, not in an
+		// environment's scene.
+		if ( object.isMesh === true && object.frustumCulled === true && ! w.env && object.isInstancedMesh !== true && object.isSkinnedMesh !== true &&
+			! ( w.shadows && object.castShadow === true ) && object.morphTargetInfluences === undefined && ! Array.isArray( object.material ) &&
+			object.material.flatShading !== true && ! _frustum.intersectsObject( object ) ) {
+
+			w.culled ++;
+			return;
+
+		}
+
 		const material = object.material;
 		const one = ! Array.isArray( material );
 		const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
