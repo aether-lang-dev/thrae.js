@@ -156,10 +156,16 @@ both machines), ms:
 | cachyos (N100), Node (V8 JIT) | 35.7 | 70.7 (32.2) | 142.7 |
 
 The routed heightmap is quicker than V8's (its noise inlined), the
-texture close to it; what is left is the geometry (PlaneGeometry's
-vertices and rotateX, about 87 ms on the Mac, 229 on the N100, not
-routed). In sae, a routes build takes the page's first picture from about
-4.6 s to 1.1 s on cachyos (sae-port/terrain/README.md).
+texture close to it; what was left is the geometry (PlaneGeometry's
+vertices and rotateX, about 87 ms on the Mac, 229 on the N100). Its
+rotateX is three's own BufferAttribute.applyMatrix4 and applyNormalMatrix,
+library code, so its routes are sae-accelerators' (its three.js pack,
+2026-12-03, with ImprovedNoise.noise and computeBoundingSphere; its
+docs/profiles/three-demos.md ranks all eleven pages): with them the
+geometry is 36.7 ms (Mac) and 104.5 (N100), the start-up to the first
+batch 66.5 and 282.6 ms (sae-port/terrain/README.md). In sae, a routes
+build takes the page's first picture from about 4.6 s to 1.1 s on cachyos
+(before those).
 
 `terrain-test.js` runs the three: the example's sizes and small ones
 (heights 1 by 1 to 700 by 2, fractional, 0, NaN and negative sizes;

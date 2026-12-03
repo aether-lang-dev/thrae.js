@@ -163,6 +163,7 @@ bundle marked; D sae-accel, routes on.
 | cachyos (N100), A, sae | 1,031 | 410 | 2,582 | 4,083 | 4,556 |
 | cachyos, C, routes off | 1,058 | 412 | 2,635 | 4,166 | 4,647 |
 | cachyos, D, routes on | 26 | 408 | 171 | 670 | 1,138 |
+| cachyos, D, routes on, rotateX's too (below) | 28 | 165 | 165 | 441 | 929 |
 | ae-x64 (VM), A, sae | stopped at 5 s | | | none | none |
 | ae-x64, C, routes off | stopped at 5 s | | | none | none |
 | ae-x64, D, routes on | 24 | 732 | 210 | 1,064 | 1,749 |
@@ -172,8 +173,15 @@ On cachyos, routed, the first picture comes four times sooner: 4.6 s to
 the 4 MB texture uploaded and mipmapped, the first frame drawn on
 llvmpipe) and 410 ms the geometry's JavaScript (PlaneGeometry's 65,536
 vertices made, then `rotateX`: BufferAttribute's applyMatrix4 and
-applyNormalMatrix a vertex at a time), which is not routed. Unrouted it is
-inside the 5 s limit on the N100, with not a second to spare.
+applyNormalMatrix a vertex at a time), which was not routed then. Those two
+are three's own, so their routes are sae-accelerators' (its three.js pack,
+2026-12-03): with them in the routes build (`sae-accel` built with
+`SAE_ACCEL_ROUTES=<sae-accelerators>/target/build-thrae-loop`, the page's
+bundle marked the same way; `spec_terrain` passes, its pixels as before),
+the geometry's JavaScript is 165 ms and the first picture 929 ms after the
+page began. What is left of the geometry is PlaneGeometry's constructor,
+which no route can take yet. Unrouted the page is inside the 5 s limit on
+the N100, with not a second to spare.
 
 **On ae-x64 it is not.** QuickJS there runs about twice as slowly as on the
 N100, and the start-up (heightmap about 2.0 s, geometry 0.75 s, texture 4.5 s
@@ -198,13 +206,18 @@ of 5; QuickJS's own `run_js`, so a little quicker than the page's):
 |---|--:|--:|--:|--:|
 | Mac (M6), unrouted | 231.7 | 87.3 | 553.5 (425.1) | 873.6 |
 | Mac (M6), routed | 2.8 | 86.4 | 25.3 (12.7) | 115.2 |
+| Mac (M6), routed, rotateX's too | 3.0 | 36.7 | 26.9 (13.7) | 66.5 |
 | Mac (M6), Node (V8 JIT) | 12.6 | 8.5 | 19.1 (9.6) | 41.7 |
 | cachyos (N100), unrouted | 556.0 | 226.8 | 1,460.1 (1,114.9) | 2,239.5 |
 | cachyos (N100), routed | 26.0 | 229.2 | 147.4 (85.8) | 407.1 |
+| cachyos (N100), routed, rotateX's too | 25.9 | 104.5 | 150.6 (87.7) | 282.6 |
 | cachyos (N100), Node (V8 JIT) | 35.7 | 31.4 | 70.7 (32.2) | 142.7 |
 
-The heightmap routed is quicker than V8 (the noise inlined in its loop),
-the texture within a factor of two of it. Each frame after the start-up is
+"rotateX's too": with sae-accelerators' BufferAttribute.applyMatrix4 and
+applyNormalMatrix routes (2026-12-03; the hash line `f1f960d2` as before,
+every way; the Mac's load average 5 to 10 from other work). The heightmap
+routed is quicker than V8 (the noise inlined in its loop), the texture
+within a factor of two of it. Each frame after the start-up is
 cheap (a 716-byte batch, 0.02 ms of JavaScript on the Mac).
 
 ## Verified (2026-12-03)

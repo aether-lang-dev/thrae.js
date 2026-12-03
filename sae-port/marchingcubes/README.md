@@ -141,16 +141,32 @@ the median of 5 runs; the hash line identical unrouted and routed):
 | cachyos (N100), resolution 56 | 230.6 / 231.1 | 7.76 / 8.11 | 6.85 / 7.26 |
 
 So on sae's QuickJS, routed, the frame takes about what V8 takes (within
-an eighth). **sae does not run routes yet** (sae-accelerators' TODO.md,
-"Getting into sae"), so in the page these are not the numbers yet. The
-page's bundle can be built marked, and runs as before, each marked method
-falling back to its JavaScript:
+an eighth). The default sae runs no routes (sae's
+docs/accelerator-routes.md: a routes build, `sae-accel`, is built only on
+request). The page's bundle can be built marked, and runs as before in
+`sae`, each marked method falling back to its JavaScript:
 
 ```sh
 # in sae-accelerators, after harness/thrae.sh: build-thrae-fn is marked with
 # the collection's packs alone, which is every route this page has
 THRAE_ROOT=$PWD/target/build-thrae-fn/github.com/aether-lang-dev/thrae.js ESBUILD=... ../three.js/sae-port/marchingcubes/build.sh
 ```
+
+In a routes build, with the collection's routes (2026-12-03, cachyos,
+Xvfb, llvmpipe; `sae-accel` built with `SAE_ACCEL_ROUTES=<sae-accelerators>/target/build-thrae-fn`,
+the bundle above, `SAE_TEST_BIN=.../sae-driver-accel`): `spec_marchingcubes`
+passes, in `sae` with the marked bundle and in `sae-driver-accel`, the
+pose's pixels the same as unrouted (every pixel within 6/255 of three.js
+on the same llvmpipe, the worst 1/255), and the page's own timing of its
+JavaScript a frame:
+
+| ms a frame, in the page, cachyos | sae (routes fall back) | sae-accel |
+|---|--:|--:|
+| resolution 28: updateCubes / with render | 61.8 / 62.2 | 2.2 / 2.8 |
+| resolution 56: updateCubes / with render | 443.3 / 444.3 | 7.8 / 8.6 |
+
+`--accel-stats`: every MarchingCubes kernel the page's settings reach
+taken (reset, addBall, addPlaneY, update's plain one), none falling back.
 
 ## Held to three.js's picture
 
