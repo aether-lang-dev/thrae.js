@@ -218,7 +218,8 @@ class AeRenderer {
 		this._clear = new Color( 0x000000 );
 		this._clearAlpha = 1;
 		this._sent = new Map(); // mesh id -> the versions sent
-		this._derived = new Map(); // object -> its own mesh id
+		this._derived = new Map(); // object (or its group's key) -> its own mesh id
+		this._groupKeys = new WeakMap(); // object -> the keys of its groups' meshes
 		this._shadowsMade = new WeakSet(); // the light shadows whose maps have been made
 		this._derivedIds = 0;
 		this._freed = [];
@@ -542,8 +543,44 @@ class AeRenderer {
 
 		}
 
-		const material = object.material;
-		const one = ! Array.isArray( material );
+		// A mesh with a material array is drawn a group at a time, each with
+		// its own material, as WebGLRenderer.projectObject draws it (nothing
+		// for a geometry without groups, nor for a group whose material is
+		// missing or not visible).
+		if ( Array.isArray( object.material ) ) {
+
+			const groups = object.geometry.groups;
+			for ( let g = 0; g < groups.length; g ++ ) {
+
+				const material = object.material[ groups[ g ].materialIndex ];
+				if ( material && material.visible ) this._visitOne( object, material, groups[ g ], g, w );
+
+			}
+
+			return;
+
+		}
+
+		this._visitOne( object, object.material, null, 0, w );
+
+	}
+
+	// The key of an object's g-th group in _derived.
+	_groupKey( object, g ) {
+
+		let keys = this._groupKeys.get( object );
+		if ( keys === undefined ) this._groupKeys.set( object, keys = [] );
+		return keys[ g ] || ( keys[ g ] = { object, group: g } );
+
+	}
+
+	// One draw of a mesh, lines or points: `material` its material, or its
+	// group `group` (the g-th of its geometry's) one of a material array's.
+	_visitOne( object, material, group, g, w ) {
+
+		const lines = object.isLine === true;
+		const points = object.isPoints === true;
+		const one = true;
 		const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
 		const lambert = one && material.isMeshLambertMaterial === true;
 		const phong = one && material.isMeshPhongMaterial === true;
@@ -580,7 +617,7 @@ class AeRenderer {
 		const shape = points ? 'points' : lines ? ( object.isLineSegments ? 'segments' : object.isLineLoop ? 'loop' : 'strip' ) : ( basic && material.wireframe === true ? 'wireframe' : '' );
 		// The part drawn (geometry.drawRange, as WebGLRenderer.renderBufferDirect
 		// takes it: of the index, or of the vertices): null for all of it.
-		let range = drawn( geometry, shape );
+		let range = drawn( geometry, shape, group );
 		if ( range !== null && shape === 'wireframe' ) {
 
 			this._warn( "a wireframe's drawRange (drawn whole)" );
@@ -633,11 +670,12 @@ class AeRenderer {
 			( range !== null ? ':' + range.start + '-' + range.end : '' );
 		if ( morphed || flat || shape || range !== null ) {
 
-			id = this._derived.get( object );
+			const key = group === null ? object : this._groupKey( object, g );
+			id = this._derived.get( key );
 			if ( id === undefined ) {
 
 				id = DERIVED_IDS + ( ++ this._derivedIds );
-				this._derived.set( object, id );
+				this._derived.set( key, id );
 
 			}
 
@@ -1632,13 +1670,20 @@ function isPixels( texture ) {
 // drawRange, of the index or else of the vertices), as { start, end },
 // whole segments or triangles (WebGL leaves a part one over); null for the
 // whole of it.
-function drawn( geometry, shape ) {
+function drawn( geometry, shape, group = null ) {
 
 	const r = geometry.drawRange;
 	const total = geometry.index ? geometry.index.count : geometry.attributes.position.count;
-	const start = Math.max( r.start, 0 );
+	let start = Math.max( r.start, 0 );
 	let end = Math.min( r.start + r.count, total );
-	if ( start === 0 && end === total ) return null;
+	// A group of a material array: its part of the range, as
+	// WebGLRenderer.renderBufferDirect takes it.
+	if ( group !== null ) {
+
+		start = Math.max( start, group.start );
+		end = Math.min( end, group.start + group.count );
+
+	} else if ( start === 0 && end === total ) return null;
 	if ( ! ( end > start ) ) return { start, end: start };
 	const per = shape === 'segments' ? 2 : shape === '' ? 3 : 1;
 	end = start + Math.floor( ( end - start ) / per ) * per;

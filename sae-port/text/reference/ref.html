@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_geometry_text), made
+  by the page's text.js (makeText: camera, fog, lights, the two Phong
+  materials, the group, the translucent plane), the typeface parsed by
+  FontLoader, the words (?text=, "three.js" by default) made by createText
+  (refreshText), the group turned to ?rot= (0.5, page/index.ts's
+  POSE_ROTATION), the point light's hue ?hue= (0.55), at ?w=&h= pixels,
+  without antialiasing (ae3d's canvas has none yet). The canvas's PNG is put
+  into the page as text, for make_ref.sh to read with the browser's
+  dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { FontLoader } from '../../../examples/jsm/loaders/FontLoader.js';
+		import { makeText, refreshText, animateText } from '../text.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+		const ROT = Number( q.get( 'rot' ) || 0.5 ), HUE = Number( q.get( 'hue' ) || 0.55 );
+
+		const s = makeText( W, H, HUE );
+		s.text = q.get( 'text' ) || 'three.js';
+		s.font = new FontLoader().parse( await ( await fetch( '../page/fonts/optimer_bold.typeface.json' ) ).json() );
+		refreshText( s );
+		s.targetRotation = ROT;
+		s.group.rotation.y = ROT;
+		animateText( s );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+		renderer.render( s.scene, s.camera );
+
+		const pre = document.createElement( 'pre' );
+		pre.id = 'pose';
+		pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+		document.body.appendChild( pre );
+		const said = document.createElement( 'pre' );
+		said.id = 'said';
+		const gl = renderer.getContext();
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		said.textContent = `"${s.text}" ${renderer.info.render.calls} draws; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+		document.body.appendChild( said );
+	</script>
+</body>
+</html>

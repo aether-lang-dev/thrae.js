@@ -1,0 +1,196 @@
+// three.js's procedural text example (webgl_geometry_text) as a sae page
+// (page/index.ts), drawn: "three.js" extruded and bevelled from the optimer
+// bold typeface (TextGeometry), a material array (front and side Phong
+// materials by the geometry's groups), mirrored, over a translucent plane,
+// in a linear Fog, under a directional and a point light; a drag spins it
+// and keys type new text.
+// Held to: the batches (a mesh a group of each text mesh, 18 groups twice
+// and the plane, no error from the helper), the page's JavaScript timed
+// ("text start-up", "text typed", printed), a drag turning the text (the
+// picture moves), keys typing (the first clears the text; BackSpace takes
+// a letter), "change bevel", Pause and Resume (each greyed out while the
+// other applies), and a reference pose (the group turned to 0.5) of
+// "three.js" and of the typed "sae", every pixel held to three.js's own
+// WebGLRenderer's picture of it (reference/three-WxH-WORDS.png, by
+// reference/make_ref.sh; reference/check.py). With SAE_TEXT_RASTER=llvmpipe
+// the pictures are three.js's on Mesa's llvmpipe as well
+// (three-WxH-WORDS-llvmpipe.png). The pixels go to out/ here; SAE_TEXT_DIR
+// is this directory (default "."). Run with sae's harness, from sae's
+// checkout, after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/text/spec_text.ae ~/scm/three.js/sae-port/text/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line),
+// as a PNG to `png`, and held to three.js's pictures (reference/check.py):
+// to its picture on SwiftShader (three-WxH-WORDS.png), as the earlier pages' are,
+// every pixel and what is drawn on its own; and, where the lane draws on
+// Mesa's llvmpipe (SAE_TEXT_RASTER=llvmpipe), to its picture on
+// llvmpipe (three-WxH-llvmpipe.png); elsewhere that one's numbers are
+// printed, not held.
+hold_(dir: string, pw: int, ph: int, words: string, out: string, png: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}-${words}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-${words}-llvmpipe.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph} ${words})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_TEXT_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_TEXT_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+// The whole number after `key` in `line` (" draws " in "..., draws 536, ..."), -1 if none.
+field_(line: string, key: string) -> int {
+    at = string.string_index_of(line, key)
+    if at < 0 { return -1 }
+    rest = string.string_substring(line, at + string.length(key), string.length(line))
+    end = string.string_index_of(rest, ",")
+    if end < 0 { end = string.length(rest) }
+    n, _ = string.to_int(string.string_substring(rest, 0, end))
+    return n
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's procedural text example on sae, drawn by the GPU helper") {
+        spec.it("draws the extruded text from a material array, spins with a drag, types, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("text start-up ", 600), "the font parsed and the first text made")
+            println("  text start-up ${b.console_after("text start-up ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("text first picture ", 600), "the first picture shown")
+            println("  text first picture ${b.console_after("text first picture ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("text frame 120: ", 600), "running")
+            frame = b.console_after("text frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            draws = field_(frame, " draws ")
+            spec.assert_true(draws == 37, "36 draws of the text's groups (18 groups, twice) and the plane (${draws})")
+
+            spec.assert_true(b.wait_for_console_secs("text js: ", 120), "the page's JavaScript timed")
+            println("  text js: ${b.console_after("text js: ", 1)}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("text view ") > 0 {
+                vw, vh = size_(b.console_after("text view ", b.console_count("text view ")))
+            }
+
+            // A drag across the view: the example's pointerdown, move, up;
+            // the group eases round toward the new rotation.
+            first = b.vg_grid(vw, vh, 4)
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 10 {
+                b.vg_move(cx + k * 8, cy)
+                k = k + 1
+            }
+            b.vg_release(cx + 80, cy)
+            sleep(2500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "a drag turned the text")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("text paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("text resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_TEXT_DIR")
+            if dir == null || dir == "" { dir = "." }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("text pose \"three.js\" at ", 120), "the pose held and drawn")
+            line = b.console_after("text pose \"three.js\" at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 37 draws, ") == 1, "37 draws, as three.js's own count there (reference/ref.html)")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+            win = "out/text-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, "three.js", "out/text_pose_grid.txt", "out/text-sae-view.png", "the pose of three.js")
+
+            // Keys through sae's events: the first clears the text, each
+            // letter is added; BackSpace takes one.
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("text resumed", 2), "resumed again")
+            n_typed = b.console_count("text key ")
+            b.vg_key("s")
+            spec.assert_true(b.wait_for_console_n_secs("text key ", n_typed + 1, 60), "s typed")
+            one = b.console_after("text key ", n_typed + 1)
+            println("  typed: ${one}")
+            spec.assert_true(string.contains(one, ": \"s\", ") == 1, "the first key cleared the text, then s")
+            b.vg_key("a")
+            b.vg_key("e")
+            b.vg_key("x")
+            spec.assert_true(b.wait_for_console_n_secs("text key ", n_typed + 4, 60), "a, e and x typed")
+            typed = b.console_after("text key ", n_typed + 4)
+            println("  typed: ${typed}")
+            spec.assert_true(string.contains(typed, "\"saex\"") == 1, "the text is saex")
+            b.vg_key("BackSpace")
+            spec.assert_true(b.wait_for_console_n_secs("text key ", n_typed + 5, 60), "BackSpace pressed")
+            back = b.console_after("text key ", n_typed + 5)
+            println("  backspace: ${back}")
+            spec.assert_true(string.contains(back, "\"sae\"") == 1, "BackSpace took the x: sae")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_n_secs("text paused", 2, 30), "paused again")
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("text pose \"sae\" at ", 120), "the pose of sae held and drawn")
+            line2 = b.console_after("text pose \"sae\" at ", 1)
+            println("  pose: ${line2}")
+            hold_(dir, pw, ph, "sae", "out/text_sae_grid.txt", "out/text-sae-view-sae.png", "the pose of sae")
+
+            // The bevel off (the example's "change bevel"): the text made
+            // again, with fewer vertices.
+            b.click("change bevel")
+            bevel = "text typed \"sae\" (bevel)"
+            spec.assert_true(b.wait_for_console_secs(bevel, 30), "the bevel changed")
+            bevelled = b.console_after(bevel, 1)
+            println("  ${bevel}${bevelled}")
+        }
+    }
+    return spec.run_summary(fw)
+}

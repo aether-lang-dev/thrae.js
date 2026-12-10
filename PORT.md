@@ -245,6 +245,28 @@ Why this shape:
     three.js's own `Raycaster` picks there, are held to `WebGLRenderer`'s
     (README).
 
+16. Material arrays, translucent planes and typed text (2026-12-10,
+    `sae-port/text/`): `webgl_geometry_text`, "three.js" as `TextGeometry`
+    (three.js's own `FontLoader` and `TextGeometry`, the optimer bold
+    typeface from `examples/fonts`), extruded and bevelled, in a material
+    array of two `MeshPhongMaterial`s chosen by the geometry's groups (front
+    flat, side smooth), mirrored under a translucent `MeshBasicMaterial`
+    plane, in a linear `Fog`, under a directional and a point light, its
+    text changing as keys are typed (sae's `vg.on_key`, `ui.key_text`) and
+    spun by a drag. The batch's format needed nothing new (version 10):
+    `AeRenderer` draws a mesh with a material array a group at a time as
+    `WebGLRenderer.projectObject` does, each group its own derived mesh (the
+    drawRange mechanism, intersected with the group), 18 groups twice and the
+    plane being 37 draws. A normal-blended draw (opacity below 1) leaves
+    ae3d's picture with an alpha below 1 where it lands, which a page's view
+    showed through: sae-gfx now makes the picture opaque when the batch's
+    clear alpha is 1 (a three.js canvas without `alpha: true` is opaque).
+    The page's JavaScript is three.js's library code once a letter typed
+    (`ExtrudeGeometry`'s construction, 91 to 114 ms for the word on QuickJS,
+    about 5 on Node; README). Its reference poses ("three.js" and the typed
+    "sae") are held to `WebGLRenderer`'s pictures of them (README: every pixel
+    within 1/255 on the same llvmpipe).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); a Lambert's or Phong's own
 `envMap` (three.js's envmap_fragment: reflection or refraction mixed by
