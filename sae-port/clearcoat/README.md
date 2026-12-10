@@ -154,6 +154,8 @@ the flakes' pixels and the cube's half floats), ms:
 | in the page, cachyos (N100) | 1,305 | 520 | | 0.60 |
 | `profile.js` on saejs, Mac (M6) | 258 | 104 | 2.2 | 0.075 |
 | `profile.js` on Node (V8 JIT), Mac | 7.7 | 4.3 | 2.3 | 0.016 |
+| `profile.js` on saejs, cachyos | 837 | 329 | 8.5 | 0.281 |
+| `profile.js` on Node, cachyos | 41.8 | 21.6 | 10.8 | 0.085 |
 
 In the page: the spheres' line ("clearcoat spheres", the six faces' parses
 added up: each runs in its own callback, the longest well inside sae's 5 s
@@ -192,7 +194,7 @@ The same on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under Xvfb,
 version 13 (each page's bundle built again; cube and crate count a draw's
 224 more bytes: 1,920 and 992), as do sae's `spec_nav`, `spec_gfx_service`
 and `spec_gfx_queue` on cachyos and ae-x64; ae3d's `tests/test_batch` (its
-version 13 checks) on the Mac (CGL, headless) and ae-x64.
+version 13 checks) on the Mac (CGL, headless), cachyos and ae-x64.
 
 ```sh
 ESBUILD=/path/to/esbuild sae-port/clearcoat/build.sh

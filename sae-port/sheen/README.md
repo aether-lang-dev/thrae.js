@@ -118,6 +118,8 @@ the four meshes, the six images and the environment's scene), ms:
 | in the page, cachyos (N100) | 11.7 | | 0.50 |
 | `profile.js` on saejs, Mac (M6) | 2.0 | 0.8 | 0.065 |
 | `profile.js` on Node (V8 JIT), Mac | 1.1 | 1.9 | 0.016 |
+| `profile.js` on saejs, cachyos | 10.9 | 3.9 | 0.234 |
+| `profile.js` on Node, cachyos | 8.3 | 8.6 | 0.086 |
 
 In the page: the model's line ("sheen model") and the median of 60 frames
 ("sheen js") from `spec_sheen.ae`'s run, sae built with Aether 0.974.0,
