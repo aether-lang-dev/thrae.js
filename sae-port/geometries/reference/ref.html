@@ -7,9 +7,8 @@
   (the UV grid as its map, RepeatWrapping, anisotropy 16, sRGB; DoubleSide),
   the camera put and the meshes turned where the example's render() puts
   them at timer TIME (the example's Date.now() * 0.0001), at ?w=&h= pixels,
-  without antialiasing (ae3d's canvas has none yet). It is drawn three times: as
-  the example has it ('pose'), with the map's anisotropy 1, three.js's
-  default ('aniso1'), and with the material's side FrontSide ('front': what
+  without antialiasing (ae3d's canvas has none yet). It is drawn twice: as
+  the example has it ('pose'), and with the material's side FrontSide ('front': what
   DoubleSide adds is where the two differ), each canvas's PNG
   put into the page as text, for make_ref.sh to read with the browser's
   dump-dom. MIT.
@@ -164,12 +163,6 @@
 			};
 
 			shot( 'pose' );
-			// anisotropy 1 (three.js's default), uploaded again
-			map.anisotropy = 1;
-			map.needsUpdate = true;
-			shot( 'aniso1' );
-			map.anisotropy = 16;
-			map.needsUpdate = true;
 			material.side = THREE.FrontSide;
 			shot( 'front' );
 			const said = document.createElement( 'pre' );

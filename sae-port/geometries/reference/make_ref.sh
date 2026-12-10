@@ -1,12 +1,11 @@
 #!/bin/sh
 # reference/three-WxH.png (the pose: the example's scene at timer 0.6) and
-# three-WxH-aniso1.png (the map's anisotropy 1, three.js's default) and
 # three-WxH-front.png (the same with the material's side FrontSide): ref.html's pictures,
 # drawn by three.js's own WebGLRenderer in a headless Chromium, W x H
 # pixels (the size spec_geometries.ae printed: "geometries pose ... at
 # WxH"), on SwiftShader, as the earlier pages' references are drawn.
 #   sae-port/geometries/reference/make_ref.sh 776 460
-# With RASTER=llvmpipe: three-WxH-llvmpipe{,-aniso1,-front}.png, the same pictures
+# With RASTER=llvmpipe: three-WxH-llvmpipe{,-front}.png, the same pictures
 # drawn by three.js on Mesa's llvmpipe (ANGLE on OpenGL), the rasteriser
 # sae's GPU helper draws on in the lanes; it needs an X display
 # (xvfb-run). Needs python3 and chromium (CHROMIUM=...); serves the
@@ -36,7 +35,7 @@ sleep 1
 python3 -I - "$dom" "$here/three-${W}x${H}${TAG}" <<'PY'
 import base64, re, sys
 page = open(sys.argv[1]).read()
-for name, tail in (('pose', ''), ('aniso1', '-aniso1'), ('front', '-front')):
+for name, tail in (('pose', ''), ('front', '-front')):
     m = re.search(r'<pre id="' + name + r'">data:image/png;base64,([A-Za-z0-9+/=]+)', page)
     if not m: sys.exit("make_ref.sh: ref.html drew no " + name + " picture")
     out = sys.argv[2] + tail + '.png'

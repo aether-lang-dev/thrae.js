@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The poses page/index.ts holds ("Reference pose", "Displacement 1",
+  "Displacement 3"), drawn by three.js's own WebGLRenderer in a browser: the
+  example's scene (webgl_materials_displacementmap): its OrthographicCamera
+  where the example starts it (z 1500, OrbitControls turning it to the
+  origin), its lights (the red one where the example's first frame has it,
+  r = 0), and the ninja head (OBJLoader) in its MeshStandardMaterial with the
+  normal, occlusion and displacement maps and the SwedishRoyalCastle cube
+  texture as its envMap, at ?w=&h= pixels, without antialiasing (ae3d's
+  canvas has none yet). It is drawn at the example's displacementScale
+  ('pose'), at 1 ('scale1') and at 3 ('scale3'), and each with a mask
+  ('mask', 'mask1', 'mask3': the head in plain red on black, drawn by a
+  black MeshLambertMaterial with a red emissive and the same displacement,
+  so that its outline is the displaced one), which reference/check.py
+  takes to tell the head's pixels. Each canvas's PNG is put into the page
+  as text, for make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from '../../../examples/jsm/controls/OrbitControls.js';
+		import { OBJLoader } from '../../../examples/jsm/loaders/OBJLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+		const height = 500;
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		const scene = new THREE.Scene();
+		const aspect = W / H;
+		const camera = new THREE.OrthographicCamera( - height * aspect, height * aspect, height, - height, 1, 10000 );
+		camera.position.z = 1500;
+		scene.add( camera );
+
+		const controls = new OrbitControls( camera, renderer.domElement );
+		controls.enableZoom = false;
+		controls.enableDamping = true;
+
+		const ambientLight = new THREE.AmbientLight( 0xffffff, 0 );
+		scene.add( ambientLight );
+		const pointLight = new THREE.PointLight( 0xff0000, 1.5, 0, 0 );
+		pointLight.position.z = 2500;
+		scene.add( pointLight );
+		const pointLight2 = new THREE.PointLight( 0xff6666, 3, 0, 0 );
+		camera.add( pointLight2 );
+		const pointLight3 = new THREE.PointLight( 0x0000ff, 1.5, 0, 0 );
+		pointLight3.position.x = - 1000;
+		pointLight3.position.z = 1000;
+		scene.add( pointLight3 );
+
+		const path = '../page/textures/cube/SwedishRoyalCastle/';
+		const format = '.jpg';
+		const urls = [
+			path + 'px' + format, path + 'nx' + format,
+			path + 'py' + format, path + 'ny' + format,
+			path + 'pz' + format, path + 'nz' + format
+		];
+
+		const load = ( loader, what ) => new Promise( ( resolve ) => loader.load( what, resolve ) );
+		const textureLoader = new THREE.TextureLoader();
+		const objLoader = new OBJLoader();
+
+		Promise.all( [ load( new THREE.CubeTextureLoader(), urls ), load( textureLoader, '../page/models/obj/ninja/normal.png' ),
+			load( textureLoader, '../page/models/obj/ninja/ao.jpg' ), load( textureLoader, '../page/models/obj/ninja/displacement.jpg' ),
+			load( objLoader, '../page/models/obj/ninja/ninjaHead_Low.obj' ) ] ).then( ( [ reflectionCube, normalMap, aoMap, displacementMap, group ] ) => {
+
+			const material = new THREE.MeshStandardMaterial( {
+				color: 0xc1c1c1,
+				roughness: 0.4,
+				metalness: 1.0,
+				normalMap: normalMap,
+				normalScale: new THREE.Vector2( 1, - 1 ),
+				aoMap: aoMap,
+				aoMapIntensity: 1,
+				displacementMap: displacementMap,
+				displacementScale: 2.436143,
+				displacementBias: - 0.428408,
+				envMap: reflectionCube,
+				envMapIntensity: 1.0,
+				side: THREE.DoubleSide
+			} );
+
+			const geometry = group.children[ 0 ].geometry;
+			geometry.center();
+			const mesh = new THREE.Mesh( geometry, material );
+			mesh.scale.multiplyScalar( 25 );
+			scene.add( mesh );
+
+			// The example's first frame: controls.update(), then the red light at r = 0.
+			controls.update();
+			pointLight.position.x = 2500 * Math.cos( 0 );
+			pointLight.position.z = 2500 * Math.sin( 0 );
+
+			const masked = new THREE.MeshLambertMaterial( { color: 0x000000, emissive: 0xff0000, displacementMap: displacementMap,
+				displacementBias: - 0.428408, side: THREE.DoubleSide } );
+
+			const shot = ( id, scale, mask ) => {
+
+				mesh.material = mask ? masked : material;
+				mesh.material.displacementScale = scale;
+				scene.background = null;
+				renderer.render( scene, camera );
+				const pre = document.createElement( 'pre' );
+				pre.id = id;
+				pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+				document.body.appendChild( pre );
+
+			};
+
+			shot( 'pose', 2.436143, false );
+			shot( 'scale1', 1, false );
+			shot( 'scale3', 3, false );
+			shot( 'mask', 2.436143, true );
+			shot( 'mask1', 1, true );
+			shot( 'mask3', 3, true );
+			const said = document.createElement( 'pre' );
+			said.id = 'said';
+			const gl = renderer.getContext();
+			const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+			said.textContent = `${geometry.attributes.position.count} vertices; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+			document.body.appendChild( said );
+
+		} );
+	</script>
+</body>
+</html>

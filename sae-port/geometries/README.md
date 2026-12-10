@@ -23,11 +23,11 @@ needed (version 11).
 
 *The page in sae's window, the reference pose (the clock held at 0.6: the example's `Date.now() * 0.0001`), on cachyos (CachyOS, Mesa 26.3 llvmpipe, Xvfb), 2026-12-10.*
 
-| sae (ae3d, through the GPU helper) | three.js's WebGLRenderer (Mesa 26.3 llvmpipe, anisotropy 16) | three.js's WebGLRenderer (the same, anisotropy 1) |
-|---|---|---|
-| ![sae's view](screenshots/sae-view.png) | ![three.js's picture](reference/three-776x460-llvmpipe.png) | ![three.js's picture, anisotropy 1](reference/three-776x460-llvmpipe-aniso1.png) |
+| sae (ae3d, through the GPU helper) | three.js's WebGLRenderer (Mesa 26.3 llvmpipe, anisotropy 16) |
+|---|---|
+| ![sae's view](screenshots/sae-view.png) | ![three.js's picture](reference/three-776x460-llvmpipe.png) |
 
-*The same pose, the view's exact pixels: left from sae on cachyos; the others three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`). The grid's lines are sharper in the middle picture, seen at a slant.*
+*The same pose, the view's exact pixels: left from sae on cachyos (ae3d.batch version 12, the map's anisotropy 16); right three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`).*
 
 What it took, and what AeRenderer lacked:
 
@@ -45,22 +45,18 @@ What it took, and what AeRenderer lacked:
   material `FrontSide` (`reference/three-776x460-llvmpipe-front.png`) differs
   from the `DoubleSide` one by more than 6/255 in 3.4% of the geometries'
   pixels (the back faces), and sae matches the `DoubleSide` one.
-- **Anisotropy: the one thing it cannot draw (stopped; ae3d.batch has no
-  field for it).** The example sets `map.anisotropy = 16`. three.js passes it
-  to `TEXTURE_MAX_ANISOTROPY_EXT` when it uploads the texture; ae3d does
-  that for the textures its own loader makes (`filter_across`, 16 by
-  default: gl/module.ae `renderer_set_anisotropy`), but a batch's textures
-  are made by `renderer_picture_texture_new` (`gl_texture_from_image_filtered`),
-  which does not, and a batch's texture record has no word for it. So a
-  batch texture is read as with anisotropy 1 whatever the page asks: the
-  grid's lines, at the slant most of these surfaces are seen at, come out a
-  level or two blurrier. The fix is in ae3d, not here: a texture flag (or a
-  word) for the anisotropy, which `AeRenderer` would fill from
-  `texture.anisotropy` (a line in `_map`/`_textureRecord`) and the helper
-  would pass to `filter_across`. Left for the batch's next version (another
-  agent owns version 12); the spec holds the pose to three.js's picture with
-  `anisotropy = 1` and prints the example's own (16) beside it. When the batch
-  has it, the printed one becomes the held one and `-aniso1` goes.
+- **Anisotropy (ae3d.batch version 12).** The example sets
+  `map.anisotropy = 16`. three.js passes it to `TEXTURE_MAX_ANISOTROPY_EXT`
+  when it uploads the texture. Under version 11 a batch's texture record had
+  no word for it, and its textures (`renderer_picture_texture_new`) were read
+  as with anisotropy 1, the grid's lines at a slant a level or two blurrier
+  (59.4% of the geometries' pixels within 6/255 of three.js's picture at 16).
+  Version 12 (aether-lang-dev/ae3d#1411, made with the displacement page,
+  `sae-port/displacement/`) carries it in the texture's flags (bits 16 to
+  20): `AeRenderer` sends `texture.anisotropy` and the helper sets
+  `TEXTURE_MAX_ANISOTROPY` on a mipmapped texture, capped at the context's
+  most, as `WebGLTextures` does; `gl/module.ae` untouched. The pose with the
+  example's 16 is now held, and the `-aniso1` pictures are gone.
 
 Differences from the example, each said in `page/index.ts`: the clock is the
 page's (Pause and Resume stop it; "Reference pose" holds it at 0.6); the
@@ -84,17 +80,21 @@ sae's picture on cachyos (Mesa 26.3 llvmpipe):
 
 | against three.js's | every pixel within 1/255 | within 6/255 | the geometries within 1/255 | within 6/255 | worst |
 |---|--:|--:|--:|--:|--:|
-| llvmpipe, anisotropy 1 (held) | 100.00% | 100.00% | 99.98% | 99.99% (of 52,580) | 57/255 |
-| SwiftShader, anisotropy 1 (held) | 97.68% | 99.97% | 84.23% | 99.77% (of 52,602) | 204/255 |
-| llvmpipe, anisotropy 16 (the example's; printed) | 90.16% | 94.02% | 33.22% | 59.40% | 145/255 |
-| SwiftShader, anisotropy 16 (printed) | 89.90% | 94.76% | 31.45% | 64.47% | 207/255 |
+| llvmpipe (held) | 100.00% | 100.00% | 99.99% | 99.99% (of 52,580) | 55/255 |
+| SwiftShader (printed) | 94.00% | 98.48% | 59.25% | 89.72% (of 52,602) | 207/255 |
 
-The last two rows are the anisotropy above: three.js's own llvmpipe picture
-with anisotropy 1 against its own with 16 is 59.39% of the geometries'
-pixels within 6/255 (33.19% within 1/255), the same pixels, so sae with
-anisotropy 1 is three.js with anisotropy 1. three.js's own llvmpipe against its
-own SwiftShader picture, at 16, keeps 98.48% of all pixels and 89.72% of the
-geometries within 6/255 (the filters differ), and at 1 99.97% / 99.77%.
+Against SwiftShader the geometries part by as much as three.js's own: its
+llvmpipe picture against its SwiftShader one, at anisotropy 16, keeps
+98.48% of all pixels and 89.72% of the geometries within 6/255 (the two
+filter across a slant differently; at anisotropy 1 they kept 99.97% /
+99.77%), and on ae-x64 (Mesa 23.2.1 llvmpipe) sae's picture is neither
+Mesa 26.3's at 16 (65.69% of the geometries within 6/255) nor at 1 (69.60%):
+that llvmpipe's anisotropic filter is its own. So the spec holds the pose to
+three.js on the same llvmpipe where the lane draws on it
+(`SAE_GEOMS_RASTER=llvmpipe`, cachyos) and prints the SwiftShader numbers. Before version 12 (sae
+with anisotropy 1) the llvmpipe pose was every pixel within 1/255 of
+three.js's own picture at anisotropy 1, and 59.40% of the geometries within
+6/255 of its picture at 16.
 
 ## Its JavaScript's time
 
@@ -139,8 +139,9 @@ buttons), sae (main 80b15db) and sae-gfx built on cachyos with `ae` 0.974.0, ae3
   Resume (each greyed out while the other applies) stop it where it is and
   carry on;
 - "Reference pose" holds the clock; every pixel and the geometries are held to
-  three.js's pictures with anisotropy 1 (above), and the example's own
-  printed.
+  three.js's picture with the example's anisotropy 16 (above; re-run
+  2026-12-10 on ae3d's branch `feat/batch-displacement`, ae3d.batch version
+  12, with sae's version 12).
 
 Every earlier page's spec passes on cachyos with this checkout's AeRenderer
 (the derived meshes a material array's groups share: see the text page), their

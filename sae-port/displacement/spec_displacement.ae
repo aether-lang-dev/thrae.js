@@ -1,0 +1,169 @@
+// three.js's displacement map example as a sae page (page/index.ts),
+// drawn: the ninja head in a MeshStandardMaterial with a normal map, an
+// ambient occlusion map, a displacement map and a cube envMap, seen by an
+// OrthographicCamera, under three point lights.
+// Held to: the cube texture's six faces, the three maps and the model come,
+// the batches (one draw, four textures, the envMap's PMREM, no background,
+// no error from the helper), the page's JavaScript timed ("displacement
+// js", printed), a drag over the view turning the camera (OrbitControls),
+// and a reference pose whose every pixel, and the head's, is held to
+// three.js's own WebGLRenderer's picture of it (reference/three-WxH.png, by
+// reference/make_ref.sh; reference/check.py, the head told by
+// three-WxH-mask.png); then the same pose at displacementScale 1 and 3,
+// each held to its own picture. With SAE_DISPLACEMENT_RASTER=llvmpipe the
+// pictures are three.js's on Mesa's llvmpipe as well
+// (three-WxH-llvmpipe*.png: README, "Held to three.js's picture"). The
+// pixels go to out/; SAE_DISPLACEMENT_DIR is this directory (default ".").
+// Run with sae's harness, from sae's checkout, after gfx/build.sh (Linux: a
+// display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/displacement/spec_displacement.ae ~/scm/three.js/sae-port/displacement/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as
+// a PNG to `png`, and held to three.js's pictures (reference/check.py): to
+// its picture on SwiftShader (three-WxH`tail`.png, the head told by
+// three-WxH`mtail`.png), as the earlier pages' are drawn, the whole picture
+// (the head printed); and, where the lane draws on Mesa's llvmpipe
+// (SAE_DISPLACEMENT_RASTER=llvmpipe), to its picture on llvmpipe
+// (three-WxH-llvmpipe`tail`.png), the head too; elsewhere that one's
+// numbers are printed, not held. `tail` is "" for the pose, "-scale1" and
+// "-scale3" for displacementScale 1 and 3; `mtail` "-mask", "-mask1",
+// "-mask3".
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, mtail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    mask = "${dir}/reference/three-${pw}x${ph}${mtail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    lmask = "${dir}/reference/three-${pw}x${ph}-llvmpipe${mtail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${mask} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what}, the whole picture, as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py --whole)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_DISPLACEMENT_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_DISPLACEMENT_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's displacement map example on sae, drawn by the GPU helper") {
+        spec.it("draws the ninja head displaced, normal mapped, occluded and reflecting, times its JavaScript, turns, and holds three reference poses") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("displacement cube texture: six faces, 512x512", 120), "the cube texture's six faces came, 512 a side")
+            spec.assert_true(b.wait_for_console_secs("displacement maps: all three", 120), "the normal, occlusion and displacement maps came")
+            spec.assert_true(b.wait_for_console_secs("displacement model: ", 120), "the model came and OBJLoader parsed it")
+            model = b.console_after("displacement model: ", 1)
+            println("  displacement model: ${model}")
+            spec.assert_true(string.contains(model, "652915 bytes, ") == 1, "ninjaHead_Low.obj")
+            n = b.console_count("displacement frame ") + 2
+            spec.assert_true(b.wait_for_console_n_secs("displacement frame ", n, 600), "running")
+            frame = b.console_after("displacement frame ", n)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " draws 1, textures 4, environments 1, background none,") == 1,
+                "one draw (the head), four textures (three maps, the cube), the envMap's PMREM, no background")
+            spec.assert_true(b.wait_for_console_secs("displacement js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("displacement js: ", b.console_count("displacement js: "))
+            println("  displacement js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("displacement view ") > 0 {
+                vw, vh = size_(b.console_after("displacement view ", b.console_count("displacement view ")))
+            }
+
+            // Held first, so that the red light going round does not
+            // change the picture under the drag.
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("displacement pose at ", 120), "the pose held and drawn")
+            sleep(500)
+            first = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000, "the picture read")
+
+            // A drag across the view: OrbitControls turn the camera round
+            // the head.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("displacement camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("displacement camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "0.000, 0.000, 1500.000") == 0, "the drag turned the camera from where the example puts it")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != first, "the turned camera's picture is a new one")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_DISPLACEMENT_DIR")
+            if dir == null || dir == "" { dir = "." }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_n_secs("displacement pose at ", 2, 120), "the pose held and drawn again")
+            line = b.console_after("displacement pose at ", 2)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, "camera 0.000, 0.000, 1500.000; 1 draws, 4 textures, 1 environments, background none, displacementScale 2.436143") == 1,
+                "the camera where the example starts it, one draw, the example's displacementScale")
+            sleep(1000)
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/displacement-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, "out/displacement_pose_grid.txt", "out/displacement-sae-view.png", "", "-mask", "the pose")
+
+            b.click("Displacement 1")
+            spec.assert_true(b.wait_for_console_n_secs("displacement pose at ", 3, 60), "displacementScale 1, drawn")
+            spec.assert_true(string.contains(b.console_after("displacement pose at ", 3), "displacementScale 1") == 1, "at 1")
+            sleep(500)
+            hold_(dir, pw, ph, "out/displacement_scale1_grid.txt", "out/displacement-sae-scale1.png", "-scale1", "-mask1", "displacementScale 1")
+
+            b.click("Displacement 3")
+            spec.assert_true(b.wait_for_console_n_secs("displacement pose at ", 4, 60), "displacementScale 3, drawn")
+            spec.assert_true(string.contains(b.console_after("displacement pose at ", 4), "displacementScale 3") == 1, "at 3")
+            sleep(500)
+            hold_(dir, pw, ph, "out/displacement_scale3_grid.txt", "out/displacement-sae-scale3.png", "-scale3", "-mask3", "displacementScale 3")
+        }
+    }
+    return spec.run_summary(fw)
+}

@@ -296,6 +296,30 @@ Why this shape:
     "sae") are held to `WebGLRenderer`'s pictures of them (README: every pixel
     within 1/255 on the same llvmpipe).
 
+17. Displacement and occlusion maps, an OrthographicCamera, three point
+    lights (2026-12-10, `sae-port/displacement/`):
+    `webgl_materials_displacementmap`, the ninja head (`ninjaHead_Low.obj`,
+    26,652 vertices, the examples' own `OBJLoader`) in one
+    `MeshStandardMaterial` (metalness 1, roughness 0.4, both sides) with a
+    tangent-space normal map at `normalScale` (1, -1), an ambient occlusion
+    map, a displacement map (scale 2.436143, bias -0.428408) and the
+    SwedishRoyalCastle cube texture as its `envMap`, seen by an
+    `OrthographicCamera` on damped `OrbitControls`, under three
+    `PointLight`s of decay 0 (one circling, one on the camera). In current
+    three.js an `aoMap` reads the uv of its texture's `channel`, 0 by
+    default (`getChannel` in WebGLPrograms): the mesh's one uv, which ae3d
+    already read it from. What was missing went into ae3d.batch version 12
+    (aether-lang-dev/ae3d#1411): a draw's displacement map, its uv matrix,
+    `displacementScale` and `displacementBias`, ae3d moving each vertex
+    along its unit normal by the map's red at level 0 as
+    `displacementmap_vertex` does (in its shadow's pass too); the view
+    direction of an orthographic projection, (0, 0, 1), as three.js's
+    `isOrthographic` makes it (taken from the projection's last row, no
+    word); three point lights; and a texture's anisotropy (step 18). The
+    pose and the same at `displacementScale` 1 and 3 match `WebGLRenderer`'s
+    pictures on the same llvmpipe to 100.00% of every pixel within 1/255
+    (the head 99.97% to 99.98%, its worst 6 to 9/255) (README).
+
 18. Geometries, DoubleSide and a map's anisotropy (2026-12-10,
     `sae-port/geometries/`): `webgl_geometries`, 19 `Mesh`es of the built-in
     geometries (sphere to capsule, and the examples' `ParametricGeometry`'s
@@ -310,16 +334,25 @@ Why this shape:
     anisotropic filtering ae3d's own loader sets, so the grid's lines at a
     slant are blurrier than three.js's (README, "What it took": 59.4% of the
     geometries' pixels within 6/255 of the 16 picture); it wants a texture
-    flag in the batch's next version.
+    flag in the batch's next version. Version 12 (step 17) has it: a
+    texture's flags carry its anisotropy, `AeRenderer` sends
+    `texture.anisotropy` and the GPU helper filters across it, and the pose
+    with the example's 16 matches `WebGLRenderer`'s on the same llvmpipe
+    (100.00% of every pixel within 1/255, the geometries 99.99%).
 
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
 Phong; a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
-and displacement maps; `MeshPhysicalMaterial` (clearcoat, sheen,
+maps; `MeshPhysicalMaterial` (clearcoat, sheen,
 transmission, iridescence: the glTF extensions); the glTF compression
 decoders (Draco, meshopt, KTX2); a general answer for `ShaderMaterial` (the
-sky's mark is one shader's copy). A mesh's vertex colours still ride in
-ae3d's vertex's uv, so a mesh with both colours and a map draws the map
-alone.
+sky's mark is one shader's copy); a `BackSide` material's normal map
+(`WebGLMaterials` negates its `normalScale`, `AeRenderer` does not yet);
+displacement on `MeshNormalMaterial` (warned, not drawn). A mesh's vertex
+colours still ride in ae3d's vertex's uv, so a mesh with both colours and
+a map draws the map alone: ae3d's GL meshes have no colour attribute of
+their own (position, uv, normal and occlusion), and giving them one is a
+change to `gl/module.ae`, shared with Vulkan and Nic's work, so version 12
+leaves it.

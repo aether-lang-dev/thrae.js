@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 10 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 12 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -30,7 +30,7 @@
 // order, which the depth test makes all but the same; a plain mesh outside
 // the camera's frustum is not sent, as WebGLRenderer culls it); lit by
 // AmbientLights, a HemisphereLight, up to four DirectionalLights, two
-// SpotLights (a SpotLight's map projected) and two PointLights, as
+// SpotLights (a SpotLight's map projected) and three PointLights, as
 // three.js's lights light them (ae3d.batchmaterials), with PCFShadowMap
 // shadows from two of them when shadowMap.enabled (a PointLight's on all
 // six faces of its cube), NeutralToneMapping or ACESFilmicToneMapping, and
@@ -67,7 +67,13 @@
 // envmap_fragment's textureCube), here a plain cube of it named by the
 // draw with its mapping (CubeReflectionMapping or CubeRefractionMapping),
 // combine, reflectivity and refractionRatio, mixed into the material's
-// outgoing light as envmap_fragment mixes it. Things
+// outgoing light as envmap_fragment mixes it. A displacement map
+// (version 12) on a MeshStandardMaterial, MeshLambertMaterial or
+// MeshPhongMaterial is sent as a map is, with its uv matrix,
+// displacementScale and displacementBias, and ae3d moves each vertex along
+// its normal by it as three.js's displacementmap_vertex does (its shadow
+// too). An OrthographicCamera's projection is sent as it is, and ae3d
+// takes the view direction for one as three.js's isOrthographic does. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -105,6 +111,7 @@
 // groups, blending other than none, normal and additive, depthWrite or
 // depthTest false, an envMap on a material other than MeshStandardMaterial
 // (or a cube texture on MeshLambertMaterial and MeshPhongMaterial),
+// a MeshNormalMaterial's displacementMap,
 // a cube texture background turned by backgroundRotation) is skipped or
 // left out with a warning once.
 //
@@ -124,12 +131,13 @@ import { Vector4 } from '../../math/Vector4.js';
 import { Frustum } from '../../math/Frustum.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 11;
+const VERSION = 12;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 101;
+const DRAW_WORDS = 110;
 const DRAW_ENV = 86; // a draw's own environment (version 9): ENV_SCENE_WORDS from here
 const DRAW_ENVMAP = 97; // a Lambert's or Phong's own envMap (version 11): its mapping, combine, reflectivity, refractionRatio
+const DRAW_DISPLACE = 101; // a displacement map (version 12): its id, its uv matrix's rows, its scale and bias
 const ENVMAP_REFLECTION = 1;
 const ENVMAP_REFRACTION = 2;
 const ENV_HEAD_WORDS = 13;
@@ -164,6 +172,7 @@ const TEXTURE_CLAMP_S = 64;
 const TEXTURE_CLAMP_T = 128;
 const TEXTURE_CUBE = 256;
 const TEXTURE_PIXELS = 512;
+const TEXTURE_ANISOTROPY_SHIFT = 16; // version 12: the flags' bits 16 to 20, texture.anisotropy (at most 16)
 const FOG_LINEAR = 1;
 const FOG_EXP2 = 2;
 const FLAG_DOUBLE_SIDE = 1;
@@ -186,7 +195,7 @@ const LIGHT_SPOT = 4;
 const LIGHT_POINT = 5;
 const MAX_DIRECTIONAL = 4;
 const MAX_SPOT = 2;
-const MAX_POINT = 2;
+const MAX_POINT = 3;
 const MAX_SLOTS = 2;
 const _vp = new Matrix4();
 const DERIVED_IDS = 0x40000000; // a mesh made here from a geometry (morphed or unshared): one an object
@@ -464,7 +473,7 @@ class AeRenderer {
 
 			if ( object.isDirectionalLight && w.directional === MAX_DIRECTIONAL ) return this._warn( 'a fifth DirectionalLight' );
 			if ( object.isSpotLight && w.spots === MAX_SPOT ) return this._warn( 'a third SpotLight' );
-			if ( object.isPointLight && w.points === MAX_POINT ) return this._warn( 'a third PointLight' );
+			if ( object.isPointLight && w.points === MAX_POINT ) return this._warn( 'a fourth PointLight' );
 			if ( object.isHemisphereLight && w.hemispheres === 1 ) return this._warn( 'a second HemisphereLight' );
 			if ( object.isDirectionalLight ) w.directional ++;
 			if ( object.isSpotLight ) w.spots ++;
@@ -663,7 +672,11 @@ class AeRenderer {
 
 		}
 
-		if ( ( map !== 0 || alphaMap !== 0 || more.some( ( m ) => m !== 0 ) ) && coloured ) {
+		// The displacement map (version 12), on the mesh's uv as the rest.
+		const displace = kind === MATERIAL_STANDARD || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ? this._map( this._uv0( material.displacementMap ), w.textures ) : 0;
+		if ( kind === MATERIAL_NORMAL && material.displacementMap ) this._warn( "MeshNormalMaterial's displacementMap" );
+
+		if ( ( map !== 0 || alphaMap !== 0 || displace !== 0 || more.some( ( m ) => m !== 0 ) ) && coloured ) {
 
 			this._warn( 'vertex colours with a map (the map is drawn)' );
 			coloured = false;
@@ -742,7 +755,7 @@ class AeRenderer {
 
 		}
 
-		const draw = { id, object, material, kind, coloured, map, alphaMap, more, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
+		const draw = { id, object, material, kind, coloured, map, alphaMap, more, displace, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
 		if ( material.depthWrite === false || material.depthTest === false ) this._warn( 'depthWrite or depthTest false (depth is tested and written)' );
 		if ( draw.transparent && ! w.env ) {
 
@@ -1070,7 +1083,7 @@ class AeRenderer {
 
 	_mapsWarned( material, kind ) {
 
-		const not = [ 'lightMap', 'bumpMap', 'displacementMap', 'specularMap' ];
+		const not = [ 'lightMap', 'bumpMap', 'specularMap' ];
 		if ( kind !== MATERIAL_STANDARD && kind !== MATERIAL_LAMBERT && kind !== MATERIAL_PHONG ) not.push( 'envMap' );
 		if ( kind === MATERIAL_BASIC ) not.push( 'aoMap' );
 		for ( const map of not ) {
@@ -1433,9 +1446,20 @@ class AeRenderer {
 		f[ at + DRAW_ENVMAP + 2 ] = lit ? material.reflectivity : 1;
 		f[ at + DRAW_ENVMAP + 3 ] = lit ? material.refractionRatio : 0.98;
 
+		// The displacement map (version 12): its id, its uv matrix's rows
+		// (displacementMapTransform), displacementScale, displacementBias;
+		// none: scale 1, bias 0.
+		const dm = d.displace || 0;
+		u[ at + DRAW_DISPLACE ] = dm;
+		const d3 = dm !== 0 ? material.displacementMap.matrix.elements : IDENTITY3;
+		f[ at + DRAW_DISPLACE + 1 ] = d3[ 0 ]; f[ at + DRAW_DISPLACE + 2 ] = d3[ 3 ]; f[ at + DRAW_DISPLACE + 3 ] = d3[ 6 ];
+		f[ at + DRAW_DISPLACE + 4 ] = d3[ 1 ]; f[ at + DRAW_DISPLACE + 5 ] = d3[ 4 ]; f[ at + DRAW_DISPLACE + 6 ] = d3[ 7 ];
+		f[ at + DRAW_DISPLACE + 7 ] = dm !== 0 ? material.displacementScale : 1;
+		f[ at + DRAW_DISPLACE + 8 ] = dm !== 0 ? material.displacementBias : 0;
+
 	}
 
-	// One batch, ae3d.batch's layout version 11, all 32-bit little-endian words.
+	// One batch, ae3d.batch's layout version 12, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
@@ -1527,7 +1551,7 @@ class AeRenderer {
 			u[ at ++ ] = gain ? ( TEXTURE_GAIN_MAP | ( tx.type === HalfFloatType ? TEXTURE_HALF : 0 ) ) :
 				( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( linear ? TEXTURE_LINEAR : 0 ) | ( tx.magFilter === NearestFilter ? TEXTURE_NEAREST : 0 ) |
 				( flip ? TEXTURE_FLIP : 0 ) | ( tx.wrapS === ClampToEdgeWrapping ? TEXTURE_CLAMP_S : 0 ) | ( tx.wrapT === ClampToEdgeWrapping ? TEXTURE_CLAMP_T : 0 ) |
-				( pixels ? TEXTURE_PIXELS : 0 );
+				( pixels ? TEXTURE_PIXELS : 0 ) | ( anisotropy( tx ) << TEXTURE_ANISOTROPY_SHIFT );
 			if ( pixels ) {
 
 				// Its pixels' width and height (version 10), the RGBA bytes after.
@@ -1685,6 +1709,18 @@ function isCube( texture ) {
 
 	return texture.isCubeTexture === true && texture.isRenderTargetTexture !== true &&
 		( texture.mapping === CubeReflectionMapping || texture.mapping === CubeRefractionMapping ) && Array.isArray( texture.image );
+
+}
+
+// A texture's anisotropy as the batch carries it (version 12): three.js's
+// texture.anisotropy, a whole number 1 to 16 (WebGLTextures caps it at the
+// context's most, which the GPU helper does); ae3d reads it for a
+// mipmapped texture not magnified to the nearest texel, as WebGLTextures
+// sets TEXTURE_MAX_ANISOTROPY only for one.
+function anisotropy( texture ) {
+
+	const a = Math.floor( texture.anisotropy );
+	return a > 1 ? Math.min( a, 16 ) : 1;
 
 }
 
