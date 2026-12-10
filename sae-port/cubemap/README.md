@@ -32,7 +32,7 @@ envmap_fragment does; `gfx.view` shows it.
 What it took:
 
 - **A Lambert's or Phong's own envMap** (ae3d.batch version 11,
-  aether-lang-dev/ae3d#1397, `feat/batch-envmap`). three.js reads such an
+  aether-lang-dev/ae3d#1397, merged 2026-12-10, main 4669555a). three.js reads such an
   envMap as it is, not as a PMREM (`usePMREM` is false for
   `MeshLambertMaterial` and `MeshPhongMaterial` with an envMap): in
   envmap_fragment the view's direction to the pixel is reflected about
@@ -48,8 +48,7 @@ What it took:
   mapping (reflection or refraction), `combine`, `reflectivity` and
   `refractionRatio`; ae3d's Lambert and Phong do the rest
   (`batchmaterials.batch_env_combine`). Draws are 101 words now.
-- **sae**: `gfx.submit` takes version 11 (sae main, `gfx/build.sh` needs
-  `AE3D_DIR` at ae3d's `feat/batch-envmap` until #1397 merges).
+- **sae**: `gfx.submit` takes version 11 (sae main).
 - **Two cube textures at once**: `AeCubeTextureLoader` asked for a cube's
   six faces together; sae holds a page to eight requests in flight, and
   the example loads two cube textures at once, twelve requests. It now
@@ -143,7 +142,7 @@ draws, the mesh and the cube textures sent once), and the one long piece,
 `SAE_CUBEMAP_RASTER=llvmpipe`) and on ae-x64 (Ubuntu 22.04, Mesa 23.2.1
 llvmpipe under Xvfb), an 800x600 window (a 776x460 view under the
 buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at
-`feat/batch-envmap` (ae3d.batch version 11, aether-lang-dev/ae3d#1397):
+its branch `feat/batch-envmap`, since merged (ae3d.batch version 11, aether-lang-dev/ae3d#1397):
 
 - both cube textures' six faces come, 512 a side, and the model (48,480
   vertices, parsed by OBJLoader in 455 ms on cachyos, 799 on ae-x64);
