@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the buffergeometry example's scene
+  (webgl_buffergeometry): 160,000 triangles from triangles.js (the same
+  seeded code the page runs) in one BufferGeometry, a MeshPhongMaterial
+  (specular, shininess 250, DoubleSide, vertexColors) under an AmbientLight
+  and two DirectionalLights, in a Fog, the mesh turned as the example's
+  animate turns it at time TIME, at ?w=&h= pixels, without antialiasing
+  (ae3d's canvas has none yet). ?n= is the number of triangles. The canvas's
+  PNG is put into the page as text, for make_ref.sh to read with the
+  browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { makeGeometry, seededRandom, SEED } from '../triangles.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+		const N = Number( q.get( 'n' ) || 160000 );
+		const TIME = 2.0;
+
+		const camera = new THREE.PerspectiveCamera( 27, W / H, 1, 3500 );
+		camera.position.z = 2750;
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0x050505 );
+		scene.fog = new THREE.Fog( 0x050505, 2000, 3500 );
+
+		scene.add( new THREE.AmbientLight( 0xcccccc ) );
+		const light1 = new THREE.DirectionalLight( 0xffffff, 1.5 );
+		light1.position.set( 1, 1, 1 );
+		scene.add( light1 );
+		const light2 = new THREE.DirectionalLight( 0xffffff, 4.5 );
+		light2.position.set( 0, - 1, 0 );
+		scene.add( light2 );
+
+		const geometry = makeGeometry( seededRandom( SEED ), N );
+		const material = new THREE.MeshPhongMaterial( {
+			color: 0xd5d5d5, specular: 0xffffff, shininess: 250,
+			side: THREE.DoubleSide, vertexColors: true
+		} );
+		const mesh = new THREE.Mesh( geometry, material );
+		scene.add( mesh );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		mesh.rotation.x = TIME * 0.25;
+		mesh.rotation.y = TIME * 0.5;
+		renderer.render( scene, camera );
+
+		const pre = document.createElement( 'pre' );
+		pre.id = 'pose';
+		pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+		document.body.appendChild( pre );
+		const said = document.createElement( 'pre' );
+		said.id = 'said';
+		const gl = renderer.getContext();
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		said.textContent = `${renderer.info.render.calls} draw calls, ${renderer.info.render.triangles} triangles; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+		document.body.appendChild( said );
+
+	</script>
+</body>
+</html>

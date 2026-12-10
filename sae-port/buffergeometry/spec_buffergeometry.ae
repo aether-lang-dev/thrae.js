@@ -1,0 +1,123 @@
+// three.js's buffergeometry example as a sae page (page/index.ts), drawn: a
+// size test, 160,000 triangles (480,000 vertices, flat normals, a colour a
+// vertex) in one BufferGeometry, one MeshPhongMaterial (specular, shininess
+// 250, DoubleSide, vertexColors) under an AmbientLight and two
+// DirectionalLights, in a Fog, the mesh rotating. Held to: the triangles made
+// (the page prints the time), every piece of the geometry sent (AeRenderer
+// sends a mesh over 65,520 vertices in pieces: the batch is 16 MB at most)
+// with no error from the helper, the page's JavaScript timed ("buffergeometry
+// js", printed), the picture moving, and a reference pose (the clock held at
+// 2.0) whose every pixel, and the triangles', is held to three.js's own
+// WebGLRenderer's picture of it (reference/three-WxH*.png, by
+// reference/make_ref.sh; reference/check.py): on SwiftShader printed, and
+// where the lane draws on Mesa's llvmpipe (SAE_BUFGEO_RASTER=llvmpipe, Mesa
+// 26.3 on cachyos) on the same llvmpipe, held. The pixels go to
+// SAE_BUFGEO_GRID (default out/buffergeometry_pose_grid.txt here);
+// SAE_BUFGEO_DIR is this directory (default "."). Run with sae's harness, from
+// sae's checkout, after gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_PAGE_MEM=268435456 SAE_PAGE_TIME_MS=5000 SAE_BUFGEO_RASTER=llvmpipe SAE_BUFGEO_DIR=~/scm/three.js/sae-port/buffergeometry SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/buffergeometry/spec_buffergeometry.ae ~/scm/three.js/sae-port/buffergeometry/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+llvmpipe_held_() {
+    raster = os.getenv("SAE_BUFGEO_RASTER")
+    if raster != null && raster == "llvmpipe" {
+        return 1
+    }
+    return 0
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as a
+// PNG to `png`, and held to three.js's pictures (reference/check.py).
+hold_(dir: string, pw: int, ph: int, out: string, png: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader (printed):")
+        _r2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${png}.diff.png")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        if llvmpipe_held_() == 1 {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_BUFGEO_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's buffergeometry example on sae, drawn by the GPU helper") {
+        spec.it("makes 160,000 triangles, sends them in pieces, draws and turns them, times its JavaScript, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("buffergeometry made: ", 120), "the triangles made")
+            println("  ${b.console_after("buffergeometry made: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("buffergeometry first render: ", 120), "the first render")
+            println("  first render: ${b.console_after("buffergeometry first render: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("buffergeometry all sent: ", 600), "every piece of the geometry sent")
+            println("  all sent: ${b.console_after("buffergeometry all sent: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("buffergeometry js: ", 900), "running: the page's JavaScript timed")
+            frame = b.console_after("buffergeometry frame ", b.console_count("buffergeometry frame "))
+            println("  frame ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "meshes 8, vertices 480000, draws 8, pending 0, ") == 1, "all 480,000 vertices sent, in eight meshes, eight draws")
+            spec.assert_true(string.contains(frame, "refused 0, ") == 1, "no batch refused")
+            js = b.console_after("buffergeometry js: ", b.console_count("buffergeometry js: "))
+            println("  buffergeometry js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("buffergeometry view ") > 0 {
+                vw, vh = size_(b.console_after("buffergeometry view ", b.console_count("buffergeometry view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(2500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the mesh turns")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("buffergeometry pose time 2 at ", 300), "the pose held and drawn")
+            line = b.console_after("buffergeometry pose time 2 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_BUFGEO_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_BUFGEO_GRID")
+            if out == null || out == "" { out = "out/buffergeometry_pose_grid.txt" }
+            win = "out/buffergeometry-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/buffergeometry-sae-view.png", "the pose")
+        }
+    }
+    return spec.run_summary(fw)
+}
