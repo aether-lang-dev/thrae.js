@@ -27,7 +27,7 @@ fabric as three.js's `meshphysical.glsl.js` does; `gfx.view` shows it.
 
 *The same pose, the view's exact pixels: left from sae on cachyos; right three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`).*
 
-What it took (ae3d.batch version 13, aether-lang-dev/ae3d#1418, step 19's
+What it took (ae3d.batch version 13, aether-lang-dev/ae3d#1418, merged 2026-12-10, ae3d main 476cf084; step 19's
 format):
 
 - **The sheen.** `AeRenderer` sends a `MeshPhysicalMaterial`'s `sheenColor`
@@ -135,7 +135,8 @@ QuickJS and Node. No route: nothing here is hot.
 `spec_sheen.ae`, on cachyos (CachyOS, Mesa 26.3.1 llvmpipe under Xvfb,
 `SAE_SHEEN_RASTER=llvmpipe`), an 800x600 window (a 776x460 view under the
 buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at its branch
-`feat/batch-physical` (ae3d.batch version 13, aether-lang-dev/ae3d#1418):
+`feat/batch-physical` (ae3d.batch version 13, aether-lang-dev/ae3d#1418, merged
+2026-12-10, ae3d main 476cf084):
 
 - the chair comes and GLTFLoader parses it, its fabric a
   MeshPhysicalMaterial with the glTF's sheen;

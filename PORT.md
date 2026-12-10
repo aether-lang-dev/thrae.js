@@ -349,7 +349,7 @@ Why this shape:
     six Radiance files, parsed by its own `HDRLoader` on QuickJS into half
     floats, `AeHDRCubeTextureLoader` fetching them by sae's http), a
     `PointLight` going round, ACES at 1.25. ae3d.batch version 13
-    (aether-lang-dev/ae3d#1418) is the physical material's whole format,
+    (aether-lang-dev/ae3d#1418, merged) is the physical material's whole format,
     planned once for steps 19 to 21: draws grow to 166 words, 56 of them the
     physical material's: four slots (a texture and its uv matrix each, the
     maps of one texture and matrix sharing one: a glTF's), the clearcoat, the

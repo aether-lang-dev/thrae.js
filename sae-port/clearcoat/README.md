@@ -35,7 +35,8 @@ does; `gfx.view` shows it.
 
 *The same pose, the view's exact pixels: left from sae on cachyos; right three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`).*
 
-What it took (ae3d.batch version 13, aether-lang-dev/ae3d#1418):
+What it took (ae3d.batch version 13, aether-lang-dev/ae3d#1418, merged
+2026-12-10, ae3d main 476cf084):
 
 - **MeshPhysicalMaterial** (material 7). A draw grows to 166 words, its last
   56 the physical material's (0 for any other): four slots, each a texture
@@ -175,7 +176,7 @@ pieces run once at start-up, inside sae's limit (the flakes were 3 s with
 `spec_clearcoat.ae`, on cachyos (CachyOS, Mesa 26.3.1 llvmpipe under Xvfb,
 `SAE_CLEARCOAT_RASTER=llvmpipe`), an 800x600 window (a 776x460 view under
 the buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at its branch
-`feat/batch-physical` (ae3d.batch version 13, aether-lang-dev/ae3d#1418):
+`feat/batch-physical`, since merged (ae3d.batch version 13, aether-lang-dev/ae3d#1418):
 
 - the cube's six faces (256 a side, half floats), the five maps and the
   flakes come;
@@ -192,7 +193,8 @@ The same on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under Xvfb,
 `make_ref.sh` with `RASTER=llvmpipe-mesa23`, sae-port/REFERENCES.md), and
 `spec_sheen.ae` on both. Every earlier page's spec passes on cachyos on
 version 13 (each page's bundle built again; cube and crate count a draw's
-224 more bytes: 1,920 and 992), as do sae's `spec_nav`, `spec_gfx_service`
+224 more bytes: 1,920 and 992), normalside and buffergeometry (its mesh in
+pieces, 8 draws of 166 words) included, after rebasing on their commits, as do sae's `spec_nav`, `spec_gfx_service`
 and `spec_gfx_queue` on cachyos and ae-x64; ae3d's `tests/test_batch` (its
 version 13 checks) on the Mac (CGL, headless), cachyos and ae-x64.
 
