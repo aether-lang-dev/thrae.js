@@ -102,7 +102,9 @@ The median is 0/255 throughout on llvmpipe (1/255 on the head against
 SwiftShader). On ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe) against the
 Mesa 26.3 pictures: every pixel 99.71 / 99.70 / 99.69% within 6/255, the
 head 98.15 / 98.01 / 98.11% (the pose, 1, 3; the older llvmpipe's own
-rounding); against SwiftShader 99.57 / 99.63 / 99.55%. Against SwiftShader the head parts by a level here and there
+rounding; against three.js drawn on ae-x64's own llvmpipe, held there with
+`SAE_DISPLACEMENT_RASTER=llvmpipe-mesa23`, every pixel is within 1/255: last
+section); against SwiftShader 99.57 / 99.63 / 99.55%. Against SwiftShader the head parts by a level here and there
 (a normal-mapped metal's reflection: two rasterisers' derivatives and
 cube-level choices), as the earlier pages' metal does.
 
@@ -181,3 +183,19 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/displacement/page 8090 &
 A reference picture for another view size: `reference/make_ref.sh W H`
 (python3 and chromium; it serves this checkout on 127.0.0.1 while it runs),
 and with `RASTER=llvmpipe` under `xvfb-run` the llvmpipe ones.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_DISPLACEMENT_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_DISPLACEMENT_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+The pose, scale 1 and scale 3: every pixel 100.00% within 1/255 (worst 27, 5 and
+8/255), the head 99.98 / 99.98 / 99.97% within 1/255 and 100.00% within
+6/255, median 0. (Against Mesa 26.3's pictures it was 99.7% whole, the head
+98.0 to 98.2%.) Against SwiftShader, printed as before: 99.57 / 99.63 / 99.55%
+whole, the head 97.31 / 97.59 / 97.25% within 6/255.

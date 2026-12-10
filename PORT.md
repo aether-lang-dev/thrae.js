@@ -356,3 +356,13 @@ a map draws the map alone: ae3d's GL meshes have no colour attribute of
 their own (position, uv, normal and occlusion), and giving them one is a
 change to `gl/module.ae`, shared with Vulkan and Nic's work, so version 12
 leaves it.
+
+Reference lanes (2026-12-10): a page is held to three.js's `WebGLRenderer` on
+the same llvmpipe sae's GPU helper draws on. cachyos (Mesa 26.3) has had that
+since the first pages; `ae-x64` (Ubuntu 22.04, Mesa 23.2.1, LLVM 15) has its own
+set since 2026-12-10, made by a Chrome for Testing that draws on the host's
+Mesa (`RASTER=llvmpipe-mesa23`, files `*-llvmpipe-mesa23*.png`, spec switch
+`SAE_<PAGE>_RASTER=llvmpipe-mesa23`): geometries, displacement, helmet,
+cubemap, text, interactive, terrain, drawrange and marchingcubes, each every
+pixel within 6/255 on both lanes (geometries and displacement within 1/255).
+Recipe and proof of the renderer: `sae-port/REFERENCES.md`.

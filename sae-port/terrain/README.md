@@ -267,3 +267,19 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/terrain/page 8090 &
 A reference picture for another view size: `reference/make_ref.sh W H`
 (python3 and chromium; it serves this checkout on 127.0.0.1 while it
 runs), and with `RASTER=llvmpipe` under `xvfb-run` the llvmpipe ones.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_TERRAIN_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_TERRAIN_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+Within 6/255 of three.js on that llvmpipe: 100.00% of every pixel and of the
+terrain, worst 1/255, for the page's own texture and for the stand-in one
+(the canvas's 12.17% of bytes off by one against Chromium's, as the Mesa 26.3
+run's figure). Start-up on ae-x64 needs `SAE_PAGE_TIME_MS=120000` (the 5 s page
+limit stops the unrouted generator there, see the open notes above).

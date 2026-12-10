@@ -91,7 +91,9 @@ filter across a slant differently; at anisotropy 1 they kept 99.97% /
 Mesa 26.3's at 16 (65.69% of the geometries within 6/255) nor at 1 (69.60%):
 that llvmpipe's anisotropic filter is its own. So the spec holds the pose to
 three.js on the same llvmpipe where the lane draws on it
-(`SAE_GEOMS_RASTER=llvmpipe`, cachyos) and prints the SwiftShader numbers. Before version 12 (sae
+(`SAE_GEOMS_RASTER=llvmpipe`, cachyos; `llvmpipe-mesa23`, ae-x64, against
+three.js drawn on ae-x64's own llvmpipe: every pixel within 1/255, see the
+last section) and prints the SwiftShader numbers. Before version 12 (sae
 with anisotropy 1) the llvmpipe pose was every pixel within 1/255 of
 three.js's own picture at anisotropy 1, and 59.40% of the geometries within
 6/255 of its picture at 16.
@@ -163,3 +165,19 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/geometries/page 8090 &
 A reference picture for another view size: `reference/make_ref.sh W H`
 (python3 and chromium; it serves this checkout on 127.0.0.1 while it runs),
 and with `RASTER=llvmpipe` under `xvfb-run` the llvmpipe ones.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_GEOMS_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_GEOMS_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+Every pixel 100.00% within 1/255 and 6/255 (worst 58/255, as on cachyos), the
+geometries 99.99% / 99.99% of 52,580. The same picture against three.js on
+SwiftShader, printed: 96.07% of all pixels and 73.30% of the geometries within
+6/255 (against cachyos's Mesa 26.3 picture it was 65.69%: the older llvmpipe's
+anisotropic filter is its own, and so is three.js's on it, which sae matches).

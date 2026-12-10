@@ -25,7 +25,8 @@ RASTER=${RASTER:-swiftshader}
 case $RASTER in
     swiftshader) ANGLE="--use-angle=swiftshader --enable-unsafe-swiftshader"; TAG="" ;;
     llvmpipe) ANGLE="--use-angle=gl --ignore-gpu-blocklist"; TAG="-llvmpipe" ;;
-    *) echo "make_ref.sh: RASTER is swiftshader or llvmpipe" >&2; exit 2 ;;
+    llvmpipe-mesa23) ANGLE="--use-angle=gl --ignore-gpu-blocklist"; TAG="-llvmpipe-mesa23" ;;
+    *) echo "make_ref.sh: RASTER is swiftshader, llvmpipe or llvmpipe-mesa23" >&2; exit 2 ;;
 esac
 python3 -I - "$root" "$PORT" "$here" "$W" "$H" "$TAG" <<'PY' &
 import base64, functools, http.server, sys, threading

@@ -222,3 +222,17 @@ helmet (98.97%), drawrange (99.64%), marchingcubes (99.98%), terrain (100.00%) a
 interactive (99.90%), their numbers as they were; sae's `spec_nav` (51),
 `spec_aevg` (11), `spec_gfx_service` (3), `spec_gfx_queue` (14) and
 `tests/check_gate.sh`.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_TEXT_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_TEXT_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+Both word sets every pixel 100.00% within 1/255 and 6/255 (worst 50/255 for
+`three.js`, 1/255 for `sae`); against SwiftShader 99.95% / 99.97% within 6/255
+as before.

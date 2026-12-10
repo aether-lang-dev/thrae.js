@@ -34,6 +34,29 @@ size_(s: string) -> (int, int) {
     return w, h
 }
 
+// The reference's tag for the rasteriser this lane draws on: three.js's
+// pictures on the host's own llvmpipe are -llvmpipe (Mesa 26.3, cachyos)
+// and, with SAE_CUBEMAP_RASTER=llvmpipe-mesa23, -llvmpipe-mesa23 (Mesa 23.2.1,
+// ae-x64: reference/make_ref.sh with RASTER=llvmpipe-mesa23).
+llvmpipe_tag_() {
+    raster = os.getenv("SAE_CUBEMAP_RASTER")
+    if raster != null && raster == "llvmpipe-mesa23" {
+        return "-llvmpipe-mesa23"
+    }
+    return "-llvmpipe"
+}
+
+llvmpipe_held_() {
+    raster = os.getenv("SAE_CUBEMAP_RASTER")
+    if raster != null && raster == "llvmpipe" {
+        return 1
+    }
+    if raster != null && raster == "llvmpipe-mesa23" {
+        return 1
+    }
+    return 0
+}
+
 // The view's pixels now written to `out` ("W H", then a pixel a line), as
 // a PNG to `png`, and held to three.js's pictures (reference/check.py):
 // to its picture on SwiftShader (three-WxH`tail`.png, its heads told by
@@ -57,8 +80,9 @@ hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, wha
     spec.assert_true(rc == 0, "${what}: ${png} written")
     ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
     mask = "${dir}/reference/three-${pw}x${ph}-mask.png"
-    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
-    lmask = "${dir}/reference/three-${pw}x${ph}-llvmpipe-mask.png"
+    ltag = llvmpipe_tag_()
+    lref = "${dir}/reference/three-${pw}x${ph}${ltag}${tail}.png"
+    lmask = "${dir}/reference/three-${pw}x${ph}${ltag}-mask.png"
     if fs.exists(ref) == 1 {
         println("  ${what}, against three.js on SwiftShader:")
         rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${mask} ${png}.diff.png")
@@ -67,14 +91,13 @@ hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, wha
         println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
     }
     if fs.exists(lref) == 1 {
-        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
-        raster = os.getenv("SAE_CUBEMAP_RASTER")
-        if raster != null && raster == "llvmpipe" {
+        println("  ${what}, against three.js on the lane's own llvmpipe (${ltag}):")
+        if llvmpipe_held_() == 1 {
             rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
             spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
         } else {
             _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
-            println("  (not held here: SAE_CUBEMAP_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+            println("  (not held here: SAE_CUBEMAP_RASTER is not llvmpipe or llvmpipe-mesa23, the lane's Mesa is not the reference's)")
         }
     }
 }

@@ -52,7 +52,7 @@ hold_(dir: string, pw: int, ph: int, out: string, png: string, what: string) {
     rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
     spec.assert_true(rc == 0, "${what}: ${png} written")
     raster = os.getenv("SAE_TERRAIN_RASTER")
-    llvm = raster != null && raster == "llvmpipe"
+    llvm = raster != null && (raster == "llvmpipe" || raster == "llvmpipe-mesa23")
     against_(dir, pw, ph, out, png, "", what, llvm)
     against_(dir, pw, ph, out, png, "-standin", what, llvm)
 }
@@ -60,7 +60,12 @@ hold_(dir: string, pw: int, ph: int, out: string, png: string, what: string) {
 // One pair of three.js's pictures, `tail` naming which.
 against_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string, llvm: bool) {
     ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
-    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    // -llvmpipe: three.js on Mesa 26.3 (cachyos); -llvmpipe-mesa23: on Mesa
+    // 23.2.1 (ae-x64), with SAE_TERRAIN_RASTER=llvmpipe-mesa23.
+    raster = os.getenv("SAE_TERRAIN_RASTER")
+    ltag = "-llvmpipe"
+    if raster != null && raster == "llvmpipe-mesa23" { ltag = "-llvmpipe-mesa23" }
+    lref = "${dir}/reference/three-${pw}x${ph}${ltag}${tail}.png"
     if fs.exists(ref) == 1 {
         println("  ${what}${tail}, against three.js on SwiftShader:")
         rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}${tail}.diff.png")
@@ -69,12 +74,12 @@ against_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, 
         println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
     }
     if fs.exists(lref) == 1 {
-        println("  ${what}${tail}, against three.js on Mesa 26.3's llvmpipe:")
+        println("  ${what}${tail}, against three.js on the lane's own llvmpipe (${ltag}):")
         rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}${tail}.diff-llvmpipe.png")
         if llvm {
             spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe${tail} (reference/check.py)")
         } else {
-            println("  (not held here: SAE_TERRAIN_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+            println("  (not held here: SAE_TERRAIN_RASTER is not llvmpipe or llvmpipe-mesa23, the lane's Mesa is not the reference's)")
         }
     }
 }

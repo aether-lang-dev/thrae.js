@@ -129,6 +129,7 @@ their own too:
 | cachyos against three.js on the same llvmpipe | 99.88%, 0/255 | 99.44%, 0/255 (99th 3/255) |
 | ae-x64 (Mesa 23.2 llvmpipe) against three.js on SwiftShader | 98.39%, 0/255 | 92.71%, 1/255 (99th 31/255) |
 | ae-x64 against three.js on cachyos's llvmpipe | 98.62%, 0/255 | 93.73%, 1/255 (99th 29/255) |
+| ae-x64 against three.js on ae-x64's own llvmpipe (`llvmpipe-mesa23`, held) | 99.82%, 0/255 | 99.19%, 0/255 (99th 5/255) |
 
 The background blurred (`backgroundBlurriness` 0.5, the whole picture):
 98.97% within 6/255, median 0/255, against SwiftShader on cachyos
@@ -201,3 +202,19 @@ llvmpipe one. The QuickJS timing: `python3 hdr_pixels.py <the .hdr.jpg>
 dist/hdr-pixels.js` (Pillow), then `HDR_PIXELS=dist/hdr-pixels.js
 build.sh` and `SAE_PAGE_MEM=1073741824 SAE_TIME_LIMIT=900000 saejs
 dist/hdr-time.js` (or `node dist/hdr-time.js`).
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_HELMET_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_HELMET_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+The pose against three.js on that llvmpipe: every pixel 99.82% within 6/255
+(median 0, 99th 2/255, worst 102), the helmet's 69,666 pixels 99.19% (median 0,
+99th 5/255, worst 102), the blurred background 99.82%. On cachyos it is 99.88% /
+99.44%: the same to a tenth. Against SwiftShader, as before: 98.39% whole,
+92.71% the helmet (not held).

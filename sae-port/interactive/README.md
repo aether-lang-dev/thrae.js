@@ -239,3 +239,16 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/interactive/page 8090 &
 A reference picture for another view size: `reference/make_ref.sh W H`
 (python3 and chromium; it serves this checkout on 127.0.0.1 while it
 runs), and with `RASTER=llvmpipe` under `xvfb-run` the llvmpipe one.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_INTERACTIVE_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_INTERACTIVE_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+The pose and the pose with the pointer moved: every pixel 100.00% within 6/255
+(worst 20/255), the cubes 100.00%; against SwiftShader 99.90% as before.

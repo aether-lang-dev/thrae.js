@@ -184,3 +184,18 @@ cd ~/scm/sae && target/pageserver ../three.js/sae-port/cubemap/page 8090 &
 A reference picture for another view size: `reference/make_ref.sh W H`
 (python3 and chromium; it serves this checkout on 127.0.0.1 while it
 runs), and with `RASTER=llvmpipe` under `xvfb-run` the llvmpipe ones.
+
+## ae-x64's own llvmpipe (2026-12-10)
+
+ae-x64's Mesa 23.2.1 llvmpipe (LLVM 15) is not cachyos's Mesa 26.3, so the
+page also has pictures of three.js drawn on ae-x64's own llvmpipe
+(`reference/three-*-llvmpipe-mesa23*.png`, from `make_ref.sh` with
+`RASTER=llvmpipe-mesa23` and a Chrome for Testing that draws on the host's
+Mesa; `../REFERENCES.md` has the recipe and the proof). With
+`SAE_CUBEMAP_RASTER=llvmpipe-mesa23` the spec holds sae's picture to them (with
+`SAE_CUBEMAP_RASTER=llvmpipe` to the Mesa 26.3 ones, cachyos, unchanged).
+
+The pose: every pixel 99.99% within 6/255 (97.40% within 1/255, worst 13/255),
+the heads 99.97 / 99.98 / 100.00% (refracting, Multiply, the other); the added and
+multiplied poses 99.99% whole alike. Against SwiftShader the whole picture holds
+at 97.93% as before and the heads are printed.

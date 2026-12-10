@@ -67,10 +67,26 @@
 		controls.minDistance = 500;
 		controls.maxDistance = 5000;
 
-		const refractionCube = new THREE.CubeTextureLoader().load( urls );
+		// The two cubes load on their own; the pictures wait for both (the
+		// refraction cube not yet in when the reflection one was drew the
+		// liquid black on a slower lane: ae-x64's Chrome, 2026-12-10).
+		let refractionLoaded = false, reflectionLoaded = null;
+		const refractionCube = new THREE.CubeTextureLoader().load( urls, () => {
+
+			refractionLoaded = true;
+			if ( reflectionLoaded !== null ) draw( reflectionLoaded );
+
+		} );
 		refractionCube.mapping = THREE.CubeRefractionMapping;
 
 		new THREE.CubeTextureLoader().load( urls, ( reflectionCube ) => {
+
+			reflectionLoaded = reflectionCube;
+			if ( refractionLoaded ) draw( reflectionCube );
+
+		} );
+
+		const draw = ( reflectionCube ) => {
 
 			const shiny = new THREE.MeshStandardMaterial( { color: 0x9c0000, envMap: reflectionCube, roughness: 0.1, metalness: 1.0 } );
 			const chrome = new THREE.MeshLambertMaterial( { color: 0xffffff, envMap: reflectionCube } );
@@ -110,7 +126,7 @@
 			said.textContent = `${effect.geometry.drawRange.count / 3} triangles; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
 			document.body.appendChild( said );
 
-		} );
+		};
 	</script>
 </body>
 </html>

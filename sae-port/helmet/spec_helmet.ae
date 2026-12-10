@@ -139,10 +139,16 @@ main() {
             // against both otherwise (README, "Held to three.js's picture").
             ref = "${dir}/reference/three-${pw}x${ph}.png"
             flat = "${dir}/reference/three-${pw}x${ph}-flat.png"
-            lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe.png"
-            lflat = "${dir}/reference/three-${pw}x${ph}-llvmpipe-flat.png"
             raster = os.getenv("SAE_HELMET_RASTER")
             if raster == null { raster = "" }
+            // SAE_HELMET_RASTER=llvmpipe: three-WxH-llvmpipe*.png (Mesa 26.3,
+            // cachyos); =llvmpipe-mesa23: three-WxH-llvmpipe-mesa23*.png
+            // (Mesa 23.2.1, ae-x64); both hold the llvmpipe pictures.
+            ltag = "-llvmpipe"
+            if raster == "llvmpipe-mesa23" { ltag = "-llvmpipe-mesa23" }
+            on_llvmpipe = raster == "llvmpipe" || raster == "llvmpipe-mesa23"
+            lref = "${dir}/reference/three-${pw}x${ph}${ltag}.png"
+            lflat = "${dir}/reference/three-${pw}x${ph}${ltag}-flat.png"
             if fs.exists(ref) == 1 && fs.exists(flat) == 1 {
                 println("  held to three.js on SwiftShader, the whole picture:")
                 rcw = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} out/helmet_diff.png")
@@ -153,12 +159,12 @@ main() {
                 println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
             }
             if fs.exists(lref) == 1 && fs.exists(lflat) == 1 {
-                println("  three.js on Mesa 26.3's llvmpipe:")
+                println("  three.js on the lane's own llvmpipe (${ltag}):")
                 rc = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lflat} out/helmet_diff_llvmpipe.png")
-                if raster == "llvmpipe" {
+                if on_llvmpipe {
                     spec.assert_true(rc == 0, "the pose as three.js's WebGLRenderer draws it on the same llvmpipe, the helmet's pixels too (reference/check.py)")
                 } else {
-                    println("  (not held here: SAE_HELMET_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+                    println("  (not held here: SAE_HELMET_RASTER is not llvmpipe or llvmpipe-mesa23, the lane's Mesa is not the reference's)")
                 }
             }
 
@@ -170,12 +176,12 @@ main() {
             blurred = "out/helmet_blur_grid.txt"
             grid_to_(pw, ph, blurred)
             bref = "${dir}/reference/three-${pw}x${ph}-blur.png"
-            lbref = "${dir}/reference/three-${pw}x${ph}-llvmpipe-blur.png"
+            lbref = "${dir}/reference/three-${pw}x${ph}${ltag}-blur.png"
             if fs.exists(bref) == 1 {
                 rcs = os.system("python3 -I ${dir}/reference/check.py --whole ${blurred} ${bref} out/helmet_blur_diff.png")
                 spec.assert_true(rcs == 0, "the blurred background as three.js draws it on SwiftShader (reference/check.py --whole)")
             }
-            if fs.exists(lbref) == 1 && raster == "llvmpipe" {
+            if fs.exists(lbref) == 1 && on_llvmpipe {
                 rcb = os.system("python3 -I ${dir}/reference/check.py --whole ${blurred} ${lbref} out/helmet_blur_diff_llvmpipe.png")
                 spec.assert_true(rcb == 0, "the blurred background as three.js draws it on the same llvmpipe (reference/check.py --whole)")
             }
