@@ -1,0 +1,162 @@
+// three.js's sheen example as a sae page (page/index.ts), drawn: the
+// Khronos SheenChair (GLTFLoader: its fabric a MeshPhysicalMaterial with
+// KHR_materials_sheen's colour and roughness), lit by the RoomEnvironment's
+// PMREM alone, on a grey background, ACES.
+// Held to: the chair comes and GLTFLoader parses it (its fabric's sheen 1,
+// its colour and roughness the glTF's), the batches (the chair's draws, its
+// images, the environment, no error from the helper), the page's JavaScript
+// timed ("sheen js", printed), a drag over the view turning the camera
+// (OrbitControls), and a reference pose whose every pixel, and the chair's,
+// is held to three.js's own WebGLRenderer's picture of it
+// (reference/three-WxH.png, by reference/make_ref.sh; reference/check.py,
+// the chair told by three-WxH-mask.png); then the fabric's sheen 0.5 and 0,
+// each held to its own picture. With SAE_SHEEN_RASTER=llvmpipe the pictures
+// are three.js's on Mesa's llvmpipe as well (three-WxH-llvmpipe*.png:
+// README, "Held to three.js's picture"). The pixels go to out/;
+// SAE_SHEEN_DIR is this directory (default ".").
+// Run with sae's harness, from sae's checkout, after gfx/build.sh (Linux: a
+// display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/sheen/spec_sheen.ae ~/scm/three.js/sae-port/sheen/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as
+// a PNG to `png`, and held to three.js's pictures (reference/check.py): to
+// its picture on SwiftShader (three-WxH`tail`.png, the chair told by
+// three-WxH`mtail`.png), as the earlier pages' are drawn, the whole picture
+// (the chair printed); and, where the lane draws on Mesa's llvmpipe
+// (SAE_SHEEN_RASTER=llvmpipe), to its picture on llvmpipe
+// (three-WxH-llvmpipe`tail`.png), the chair too; elsewhere that one's
+// numbers are printed, not held. `tail` is "" for the pose, "-sheen05" and
+// "-sheen0" for the fabric's sheen 0.5 and 0; `mtail` "-mask".
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, mtail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    mask = "${dir}/reference/three-${pw}x${ph}${mtail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    lmask = "${dir}/reference/three-${pw}x${ph}-llvmpipe${mtail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${mask} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what}, the whole picture, as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py --whole)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_SHEEN_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_SHEEN_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's sheen example on sae, drawn by the GPU helper") {
+        spec.it("draws the SheenChair's fabric with its sheen, times its JavaScript, turns, and holds three reference poses") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("sheen model: 4396728 bytes, ", 120), "the chair came and GLTFLoader parsed it")
+            model = b.console_after("sheen model: ", 1)
+            println("  sheen model: ${model}")
+            spec.assert_true(string.contains(model, "the fabric a MeshPhysicalMaterial, sheen 1, ") == 1, "the fabric a MeshPhysicalMaterial with KHR_materials_sheen's sheen")
+            n = b.console_count("sheen frame ") + 2
+            spec.assert_true(b.wait_for_console_n_secs("sheen frame ", n, 600), "running")
+            frame = b.console_after("sheen frame ", n)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, ", environments 1, ") == 1, "the RoomEnvironment's PMREM")
+            spec.assert_true(b.wait_for_console_secs("sheen js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("sheen js: ", b.console_count("sheen js: "))
+            println("  sheen js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("sheen view ") > 0 {
+                vw, vh = size_(b.console_after("sheen view ", b.console_count("sheen view ")))
+            }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("sheen pose at ", 120), "the pose held and drawn")
+            sleep(500)
+            first = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000, "the picture read")
+
+            // A drag across the view: OrbitControls turn the camera round
+            // the chair.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("sheen camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("sheen camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "-0.750, 0.700, 1.250") == 0, "the drag turned the camera from where the example puts it")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != first, "the turned camera's picture is a new one")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_SHEEN_DIR")
+            if dir == null || dir == "" { dir = "." }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_n_secs("sheen pose at ", 2, 120), "the pose held and drawn again")
+            line = b.console_after("sheen pose at ", 2)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, "camera -0.750, 0.700, 1.250; sheen 1; ") == 1, "the camera where the example starts it, the glTF's sheen")
+            sleep(1000)
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/sheen-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, "out/sheen_pose_grid.txt", "out/sheen-sae-view.png", "", "-mask", "the pose")
+
+            b.click("Sheen 0.5")
+            spec.assert_true(b.wait_for_console_n_secs("sheen pose at ", 3, 60), "sheen 0.5, drawn")
+            spec.assert_true(string.contains(b.console_after("sheen pose at ", 3), "sheen 0.5;") == 1, "at 0.5")
+            sleep(500)
+            hold_(dir, pw, ph, "out/sheen_sheen05_grid.txt", "out/sheen-sae-sheen05.png", "-sheen05", "-mask", "the fabric's sheen 0.5")
+
+            b.click("Sheen 0")
+            spec.assert_true(b.wait_for_console_n_secs("sheen pose at ", 4, 60), "sheen 0, drawn")
+            spec.assert_true(string.contains(b.console_after("sheen pose at ", 4), "sheen 0;") == 1, "at 0")
+            sleep(500)
+            hold_(dir, pw, ph, "out/sheen_sheen0_grid.txt", "out/sheen-sae-sheen0.png", "-sheen0", "-mask", "the fabric's sheen 0")
+        }
+    }
+    return spec.run_summary(fw)
+}

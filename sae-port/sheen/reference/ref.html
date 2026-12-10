@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The poses page/index.ts holds ("Reference pose", "Sheen 0.5", "Sheen 0"),
+  drawn by three.js's own WebGLRenderer in a browser: the example's scene
+  (webgl_loader_gltf_sheen): the SheenChair (GLTFLoader), its camera where
+  the example starts it (OrbitControls round (0, 0.35, 0)), the
+  RoomEnvironment's PMREM its environment, the grey background, ACES, at
+  ?w=&h= pixels, without antialiasing (ae3d's canvas has none yet), and
+  without the chair's ambient occlusion maps, which read its second uv
+  (texCoord 1), which ae3d's meshes have not yet (AeRenderer leaves them out:
+  README). The fabric's sheen 1 (the glTF's: 'pose'), 0.5 ('sheen05') and 0
+  ('sheen0'); and 'mask': the chair in plain red on black (MeshBasicMaterial,
+  not tone mapped, no background), which reference/check.py takes to tell the
+  chair's pixels. Each canvas's PNG is put into the page as text, for
+  make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+		import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+		import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		renderer.toneMapping = THREE.ACESFilmicToneMapping;
+		renderer.toneMappingExposure = 1;
+		document.body.appendChild( renderer.domElement );
+
+		const camera = new THREE.PerspectiveCamera( 45, W / H, 0.1, 20 );
+		camera.position.set( - 0.75, 0.7, 1.25 );
+		const scene = new THREE.Scene();
+		const environment = new RoomEnvironment();
+		const pmremGenerator = new THREE.PMREMGenerator( renderer );
+		const background = new THREE.Color( 0xbbbbbb );
+		const pmrem = pmremGenerator.fromScene( environment, 0.04 ).texture;
+
+		const controls = new OrbitControls( camera, renderer.domElement );
+		controls.enableDamping = true;
+		controls.minDistance = 1;
+		controls.maxDistance = 10;
+		controls.target.set( 0, 0.35, 0 );
+		controls.update();
+
+		// GLTFLoader decodes a GLB's images with createImageBitmap where there
+		// is one, which a headless browser's virtual time (make_ref.sh) does
+		// not wait for; without it GLTFLoader takes TextureLoader (an <img>),
+		// as it does on sae (AeTextureLoader).
+		window.createImageBitmap = undefined;
+		new GLTFLoader().setPath( '../page/models/gltf/' ).load( 'SheenChair.glb', function ( gltf ) {
+
+			scene.add( gltf.scene );
+			const object = gltf.scene.getObjectByName( 'SheenChair_fabric' );
+			const meshes = [], materials = [];
+			gltf.scene.traverse( ( o ) => {
+
+				if ( ! o.isMesh ) return;
+				o.material.aoMap = null;
+				o.material.needsUpdate = true;
+				meshes.push( o );
+				materials.push( o.material );
+
+			} );
+
+			const red = new THREE.MeshBasicMaterial( { color: 0xff0000, toneMapped: false } );
+			const shot = ( id, sheen, mask ) => {
+
+				object.material.sheen = sheen;
+				for ( let k = 0; k < meshes.length; k ++ ) meshes[ k ].material = mask ? red : materials[ k ];
+				scene.background = mask ? null : background;
+				scene.environment = mask ? null : pmrem;
+				controls.update();
+				renderer.render( scene, camera );
+				const pre = document.createElement( 'pre' );
+				pre.id = id;
+				pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+				document.body.appendChild( pre );
+
+			};
+
+			// GLTFLoader's textures come a tick after the model: drawn once they have.
+			const ready = () => {
+
+				let waiting = false;
+				for ( const m of materials ) for ( const k of [ 'map', 'normalMap', 'roughnessMap', 'metalnessMap' ] ) if ( m[ k ] && ! m[ k ].image ) waiting = true;
+				if ( waiting ) { setTimeout( ready, 50 ); return; }
+				shot( 'pose', 1, false );
+				shot( 'sheen05', 0.5, false );
+				shot( 'sheen0', 0, false );
+				shot( 'mask', 1, true );
+				const said = document.createElement( 'pre' );
+				said.id = 'said';
+				const gl = renderer.getContext();
+				const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+				said.textContent = `${meshes.length} meshes; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+				document.body.appendChild( said );
+
+			};
+			setTimeout( ready, 100 );
+
+		} );
+	</script>
+</body>
+</html>

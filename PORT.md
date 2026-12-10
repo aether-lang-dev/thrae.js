@@ -366,6 +366,22 @@ Why this shape:
     `WebGLRenderer`'s pictures on the same llvmpipe to 100.00% of every
     pixel within 6/255 (the spheres 99.91% to 99.96% within 1/255) (README).
 
+20. MeshPhysicalMaterial's sheen, a GLB's own images (2026-12-10,
+    `sae-port/sheen/`): `webgl_loader_gltf_sheen`, the Khronos SheenChair
+    (three.js's own `GLTFLoader`: `KHR_materials_sheen` makes its fabric a
+    `MeshPhysicalMaterial` with a sheen colour and roughness,
+    `KHR_texture_transform` its maps' uv matrices), lit by the
+    RoomEnvironment's PMREM alone. Version 13's sheen words, drawn as
+    `lights_physical_pars_fragment` draws them (`BRDF_Sheen`,
+    `IBLSheenBRDF`, their energy compensation); no ae3d change past step
+    19's. The chair's images are inside its GLB, which `GLTFLoader` makes
+    Blobs and object URLs: `AeBlob` and `AeURL` (src/renderers/sae/AeBlob.js)
+    keep their bytes for `AeTextureLoader`. Its occlusion maps read the
+    second uv (`texCoord` 1), which ae3d's meshes have not: left out, and
+    three.js's reference pictures drawn without them. Its poses at sheen 1,
+    0.5 and 0 match `WebGLRenderer`'s on the same llvmpipe to every pixel
+    within 1/255 (README).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or

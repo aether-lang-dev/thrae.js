@@ -9,6 +9,7 @@
 
 import { Loader } from '../../loaders/Loader.js';
 import { Texture } from '../../textures/Texture.js';
+import { blobBytes } from './AeBlob.js';
 
 class AeTextureLoader extends Loader {
 
@@ -25,6 +26,23 @@ class AeTextureLoader extends Loader {
 		let path = this.path === undefined ? url : this.path + url;
 		path = this.manager.resolveURL( path );
 		this.manager.itemStart( path );
+		// An object URL of AeURL's (a GLB's image, GLTFLoader's): its bytes
+		// from AeBlob's store, not fetched.
+		const held = blobBytes( path );
+		if ( held !== undefined ) {
+
+			Promise.resolve().then( () => {
+
+				texture.image = { aeBytes: held, width: 0, height: 0 };
+				texture.needsUpdate = true;
+				if ( onLoad !== undefined ) onLoad( texture );
+				scope.manager.itemEnd( path );
+
+			} );
+			return texture;
+
+		}
+
 		globalThis.http.get( path, ( res ) => {
 
 			if ( ! res.ok ) {
