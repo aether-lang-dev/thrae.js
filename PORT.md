@@ -445,6 +445,31 @@ Why this shape:
       against `WebGLRenderer` on the same llvmpipe at a few `thickness`,
       `ior` and `roughness` settings.
 
+22. A big mesh, and a normal map on the back side (2026-12-10,
+    `sae-port/buffergeometry/`, `sae-port/normalside/`):
+    `webgl_buffergeometry`, 160,000 triangles in one `BufferGeometry`
+    (480,000 vertices: a position, a flat face normal and a colour each) as
+    one `MeshPhongMaterial` mesh (specular, shininess 250, `DoubleSide`,
+    `vertexColors`) under an ambient and two directional lights, in a `Fog`,
+    turning. The batch's format needed nothing new (version 12 then): the
+    mesh is 21 MB, over the 16 MB a batch may be (sae's `GFX_BATCH_MAX`), so
+    `AeRenderer` sends a mesh of over 65,520 vertices (not indexed, morphed,
+    flat-shaded or instanced) in pieces, each a derived mesh of a range of its
+    vertices drawn in its place, at most 6 MB of them a batch and only once a
+    picture of the last batch that carried pieces is back (`info.pending`
+    counts those not sent). The page asks sae for 256 MB of heap (the
+    example's arrays of 1.4 million numbers need about 140 MB; a page has 32)
+    and makes the triangles 10,000 an entry (a page's entry may run 5 s; the
+    loop is 3 s or more on QuickJS). The example's per-vertex alpha (four
+    numbers a colour, a `transparent` material) is not drawn: ae3d's mesh has
+    no colour alpha (README, "Stopped for want of a batch change"). The pose
+    is held to `WebGLRenderer`'s on the same llvmpipe (99.99% of every pixel
+    within 1/255). And `AeRenderer` now sends a `BackSide` material's
+    `normalScale` negated, as `WebGLMaterials` does; `normalside` holds it
+    (four normal-mapped bowls, `BackSide`, `DoubleSide` inside and outside,
+    `FrontSide`, against `WebGLRenderer`: 77.83% of the bowls within 6/255
+    before, 100.00% after; `DoubleSide`'s back faces were right already).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
@@ -454,8 +479,7 @@ maps; `MeshPhysicalMaterial`'s transmission (step 21, its words in
 version 13), iridescence, anisotropy, dispersion and diffuse roughness, and
 a spot light's projected map on a physical draw; the glTF compression
 decoders (Draco, meshopt, KTX2); a general answer for `ShaderMaterial` (the
-sky's mark is one shader's copy); a `BackSide` material's normal map
-(`WebGLMaterials` negates its `normalScale`, `AeRenderer` does not yet);
+sky's mark is one shader's copy); a mesh's colours with an alpha (step 22);
 displacement on `MeshNormalMaterial` (warned, not drawn). A mesh's vertex
 colours still ride in ae3d's vertex's uv, so a mesh with both colours and
 a map draws the map alone: ae3d's GL meshes have no colour attribute of
