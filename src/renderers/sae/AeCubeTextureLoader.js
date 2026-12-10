@@ -5,7 +5,9 @@
 // sends as one cube texture and the GPU helper decodes (ae3d.picture).
 // load(urls, onLoad, onProgress, onError) returns the texture at once and
 // fills it when all six have come, as CubeTextureLoader does; its colours
-// are sRGB, as CubeTextureLoader sets them.
+// are sRGB, as CubeTextureLoader sets them. The faces are asked for one
+// after another: sae holds a page to eight requests in flight, and two cube
+// textures loaded at once (webgl_materials_cubemap's) would ask for twelve.
 //
 // MIT, as three.js is. Part of the sae-port branch (PORT.md).
 
@@ -105,12 +107,13 @@ class AeCubeTextureLoader extends Loader {
 				}
 
 				scope.manager.itemEnd( path );
+				if ( i + 1 < urls.length ) loadFace( i + 1 );
 
 			} );
 
 		}
 
-		for ( let i = 0; i < urls.length; ++ i ) loadFace( i );
+		if ( urls.length > 0 ) loadFace( 0 );
 
 		return texture;
 

@@ -32818,11 +32818,14 @@ if (typeof window !== "undefined") {
 
 // ../../src/renderers/sae/AeRenderer.js
 var MAGIC = 826426689;
-var VERSION = 10;
+var VERSION = 11;
 var HEADER_WORDS = 48;
 var LIGHT_WORDS = 44;
-var DRAW_WORDS = 97;
+var DRAW_WORDS = 101;
 var DRAW_ENV = 86;
+var DRAW_ENVMAP = 97;
+var ENVMAP_REFLECTION = 1;
+var ENVMAP_REFRACTION = 2;
 var ENV_HEAD_WORDS = 13;
 var ENV_SCENE_WORDS = 11;
 var BACKGROUND_WORDS = 13;
@@ -33217,6 +33220,12 @@ var AeRenderer = class {
     const set = object.isInstancedMesh ? this._set(object, w.sets, w.seenSets) : null;
     let own = 0;
     const envMap = kind === MATERIAL_STANDARD ? material.envMap : null;
+    const cubeMap = kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ? material.envMap : null;
+    if (cubeMap) {
+      if (w.env) this._warn("a material's envMap in an environment's scene");
+      else if (isCube(cubeMap)) own = this._equirect(cubeMap, ENV_CUBE, w.envs, w.textures, null);
+      else this._warn(material.type + "'s envMap that is not a cube texture");
+    }
     if (envMap) {
       if (w.env) this._warn("a material's envMap in an environment's scene");
       else if (envMap.isAePMREM === true && envMap.aeSource && envMap.aeSource.scene) own = this._environment(envMap, w.envs, w.textures, w.meshes, w.sets, w.seenDerived, w.seenSets);
@@ -33449,7 +33458,7 @@ var AeRenderer = class {
   }
   _mapsWarned(material, kind) {
     const not = ["lightMap", "bumpMap", "displacementMap", "specularMap"];
-    if (kind !== MATERIAL_STANDARD) not.push("envMap");
+    if (kind !== MATERIAL_STANDARD && kind !== MATERIAL_LAMBERT && kind !== MATERIAL_PHONG) not.push("envMap");
     if (kind === MATERIAL_BASIC) not.push("aoMap");
     for (const map of not) {
       if (material[map]) this._warn(material.type + "'s " + map);
@@ -33711,8 +33720,13 @@ var AeRenderer = class {
     if (own !== 0) _rotation3.setFromMatrix4(_rotation4.makeRotationFromEuler(material.envMapRotation)).transpose();
     else _rotation3.identity();
     f.set(_rotation3.elements, at + DRAW_ENV + 2);
+    const lit = d.kind === MATERIAL_LAMBERT || d.kind === MATERIAL_PHONG;
+    u[at + DRAW_ENVMAP] = own !== 0 && lit ? material.envMap.mapping === CubeRefractionMapping ? ENVMAP_REFRACTION : ENVMAP_REFLECTION : 0;
+    u[at + DRAW_ENVMAP + 1] = lit ? material.combine : 0;
+    f[at + DRAW_ENVMAP + 2] = lit ? material.reflectivity : 1;
+    f[at + DRAW_ENVMAP + 3] = lit ? material.refractionRatio : 0.98;
   }
-  // One batch, ae3d.batch's layout version 10, all 32-bit little-endian words.
+  // One batch, ae3d.batch's layout version 11, all 32-bit little-endian words.
   _write(camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back) {
     let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
     for (const t of textures) words += 3 + (t.texture.image.aeGainMap ? GAIN_WORDS : 0) + (isCube(t.texture) ? CUBE_WORDS : 0) + (isPixels(t.texture) ? PIXEL_WORDS : 0) + (this._bytes(t.texture).length + 3 >> 2);

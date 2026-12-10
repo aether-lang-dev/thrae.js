@@ -62,7 +62,12 @@
 // that material in the scene's environment's place through its
 // envMapIntensity and envMapRotation; as scene.environment (its PMREM);
 // and as scene.background (a plain cube of it, its faces' width a side, or
-// its PMREM when blurred). Things
+// its PMREM when blurred); and (version 11) as a MeshLambertMaterial's or
+// MeshPhongMaterial's own envMap, which three.js reads as it is (no PMREM:
+// envmap_fragment's textureCube), here a plain cube of it named by the
+// draw with its mapping (CubeReflectionMapping or CubeRefractionMapping),
+// combine, reflectivity and refractionRatio, mixed into the material's
+// outgoing light as envmap_fragment mixes it. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -98,7 +103,8 @@
 // for ShaderMaterial (its GLSL taken apart, or a quote shader the page
 // names) can replace the mark. Anything else (other objects, materials, maps, lights; skinning,
 // groups, blending other than none, normal and additive, depthWrite or
-// depthTest false, an envMap on a material other than MeshStandardMaterial,
+// depthTest false, an envMap on a material other than MeshStandardMaterial
+// (or a cube texture on MeshLambertMaterial and MeshPhongMaterial),
 // a cube texture background turned by backgroundRotation) is skipped or
 // left out with a warning once.
 //
@@ -118,11 +124,14 @@ import { Vector4 } from '../../math/Vector4.js';
 import { Frustum } from '../../math/Frustum.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 10;
+const VERSION = 11;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 97;
+const DRAW_WORDS = 101;
 const DRAW_ENV = 86; // a draw's own environment (version 9): ENV_SCENE_WORDS from here
+const DRAW_ENVMAP = 97; // a Lambert's or Phong's own envMap (version 11): its mapping, combine, reflectivity, refractionRatio
+const ENVMAP_REFLECTION = 1;
+const ENVMAP_REFRACTION = 2;
 const ENV_HEAD_WORDS = 13;
 const ENV_SCENE_WORDS = 11;
 const BACKGROUND_WORDS = 13;
@@ -706,6 +715,18 @@ class AeRenderer {
 		// scene's environment's place.
 		let own = 0;
 		const envMap = kind === MATERIAL_STANDARD ? material.envMap : null;
+		// A Lambert's or Phong's own envMap (version 11): a cube texture,
+		// which WebGLRenderer reads as it is (its usePMREM false for these
+		// two with an envMap): a plain cube of it here.
+		const cubeMap = kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ? material.envMap : null;
+		if ( cubeMap ) {
+
+			if ( w.env ) this._warn( "a material's envMap in an environment's scene" );
+			else if ( isCube( cubeMap ) ) own = this._equirect( cubeMap, ENV_CUBE, w.envs, w.textures, null );
+			else this._warn( material.type + "'s envMap that is not a cube texture" );
+
+		}
+
 		if ( envMap ) {
 
 			if ( w.env ) this._warn( "a material's envMap in an environment's scene" );
@@ -1045,7 +1066,7 @@ class AeRenderer {
 	_mapsWarned( material, kind ) {
 
 		const not = [ 'lightMap', 'bumpMap', 'displacementMap', 'specularMap' ];
-		if ( kind !== MATERIAL_STANDARD ) not.push( 'envMap' );
+		if ( kind !== MATERIAL_STANDARD && kind !== MATERIAL_LAMBERT && kind !== MATERIAL_PHONG ) not.push( 'envMap' );
 		if ( kind === MATERIAL_BASIC ) not.push( 'aoMap' );
 		for ( const map of not ) {
 
@@ -1397,9 +1418,19 @@ class AeRenderer {
 		else _rotation3.identity();
 		f.set( _rotation3.elements, at + DRAW_ENV + 2 );
 
+		// A Lambert's or Phong's own envMap (version 11): its mapping,
+		// combine, reflectivity and refractionRatio. Its rotation above is
+		// WebGLMaterials' uniform less the turn round of x it gives a
+		// CubeTexture, which ae3d's plain cube of it has already.
+		const lit = d.kind === MATERIAL_LAMBERT || d.kind === MATERIAL_PHONG;
+		u[ at + DRAW_ENVMAP ] = own !== 0 && lit ? ( material.envMap.mapping === CubeRefractionMapping ? ENVMAP_REFRACTION : ENVMAP_REFLECTION ) : 0;
+		u[ at + DRAW_ENVMAP + 1 ] = lit ? material.combine : 0;
+		f[ at + DRAW_ENVMAP + 2 ] = lit ? material.reflectivity : 1;
+		f[ at + DRAW_ENVMAP + 3 ] = lit ? material.refractionRatio : 0.98;
+
 	}
 
-	// One batch, ae3d.batch's layout version 10, all 32-bit little-endian words.
+	// One batch, ae3d.batch's layout version 11, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;

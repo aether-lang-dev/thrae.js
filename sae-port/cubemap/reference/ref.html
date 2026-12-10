@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: the example's scene (webgl_materials_cubemap):
+  its camera where the example starts it (z 13, OrbitControls turning it to
+  the origin), its lights, the SwedishRoyalCastle cube texture as the
+  background, and Walt's head three times (OBJLoader), each a
+  MeshLambertMaterial with an envMap (reflecting, Multiply; refracting at
+  0.95; reflecting, Mix 0.3), at ?w=&h= pixels, without antialiasing
+  (ae3d's canvas has none yet). It is drawn four times: as the example has
+  it ('pose'); with the orange head's combine AddOperation ('add') and
+  MultiplyOperation ('multiply'); and a mask ('mask': the heads in plain
+  red, green and blue, left to right, on black), which reference/check.py
+  takes to tell each head's pixels. Each canvas's PNG is put into the page
+  as text, for make_ref.sh to read with the browser's dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from '../../../examples/jsm/controls/OrbitControls.js';
+		import { OBJLoader } from '../../../examples/jsm/loaders/OBJLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+
+		const camera = new THREE.PerspectiveCamera( 50, W / H, 0.1, 100 );
+		camera.position.z = 13;
+
+		const path = '../page/textures/cube/SwedishRoyalCastle/';
+		const format = '.jpg';
+		const urls = [
+			path + 'px' + format, path + 'nx' + format,
+			path + 'py' + format, path + 'ny' + format,
+			path + 'pz' + format, path + 'nz' + format
+		];
+
+		const load = ( loader, what ) => new Promise( ( resolve ) => loader.load( what, resolve ) );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+
+		const controls = new OrbitControls( camera, renderer.domElement );
+		controls.enableZoom = false;
+		controls.enablePan = false;
+		controls.minPolarAngle = Math.PI / 4;
+		controls.maxPolarAngle = Math.PI / 1.5;
+
+		const objLoader = new OBJLoader();
+		objLoader.setPath( '../page/models/obj/walt/' );
+
+		Promise.all( [ load( new THREE.CubeTextureLoader(), urls ), load( new THREE.CubeTextureLoader(), urls ), load( objLoader, 'WaltHead.obj' ) ] ).then( ( [ reflectionCube, refractionCube, object ] ) => {
+
+			refractionCube.mapping = THREE.CubeRefractionMapping;
+
+			const scene = new THREE.Scene();
+			scene.background = reflectionCube;
+
+			const ambient = new THREE.AmbientLight( 0xffffff, 3 );
+			scene.add( ambient );
+
+			const pointLight = new THREE.PointLight( 0xffffff, 200 );
+			scene.add( pointLight );
+
+			const cubeMaterial3 = new THREE.MeshLambertMaterial( { color: 0xffaa00, envMap: reflectionCube, combine: THREE.MixOperation, reflectivity: 0.3 } );
+			const cubeMaterial2 = new THREE.MeshLambertMaterial( { color: 0xfff700, envMap: refractionCube, refractionRatio: 0.95 } );
+			const cubeMaterial1 = new THREE.MeshLambertMaterial( { color: 0xffffff, envMap: reflectionCube } );
+
+			const head = object.children[ 0 ];
+			head.scale.setScalar( 0.1 );
+			head.position.y = - 3;
+			head.material = cubeMaterial1;
+
+			const head2 = head.clone();
+			head2.position.x = - 6;
+			head2.material = cubeMaterial2;
+
+			const head3 = head.clone();
+			head3.position.x = 6;
+			head3.material = cubeMaterial3;
+
+			scene.add( head, head2, head3 );
+
+			const shot = ( id ) => {
+
+				renderer.render( scene, camera );
+				const pre = document.createElement( 'pre' );
+				pre.id = id;
+				pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+				document.body.appendChild( pre );
+
+			};
+
+			shot( 'pose' );
+			// combine is a define of the program: a new one each time.
+			cubeMaterial3.combine = THREE.AddOperation;
+			cubeMaterial3.needsUpdate = true;
+			shot( 'add' );
+			cubeMaterial3.combine = THREE.MultiplyOperation;
+			cubeMaterial3.needsUpdate = true;
+			shot( 'multiply' );
+			scene.background = new THREE.Color( 0x000000 );
+			head2.material = new THREE.MeshBasicMaterial( { color: 0xff0000 } );
+			head.material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
+			head3.material = new THREE.MeshBasicMaterial( { color: 0x0000ff } );
+			shot( 'mask' );
+			const said = document.createElement( 'pre' );
+			said.id = 'said';
+			const gl = renderer.getContext();
+			const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+			said.textContent = `${head.geometry.attributes.position.count} vertices; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+			document.body.appendChild( said );
+
+		} );
+	</script>
+</body>
+</html>

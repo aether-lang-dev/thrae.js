@@ -1,0 +1,165 @@
+// three.js's cube map example as a sae page (page/index.ts), drawn: Walt's
+// head three times, each a MeshLambertMaterial with an envMap, the
+// SwedishRoyalCastle cube texture (reflecting, Multiply; refracting at
+// 0.95; reflecting, Mix 0.3), the cube the scene's background.
+// Held to: both cube textures' six faces and the model come, the batches
+// (three draws, two textures, their two plain cubes, the background drawn,
+// no error from the helper), the page's JavaScript timed ("cubemap js",
+// printed), a drag over the view turning the camera (OrbitControls), and a
+// reference pose whose every pixel, and each head's, is held to three.js's
+// own WebGLRenderer's picture of it (reference/three-WxH.png, by
+// reference/make_ref.sh; reference/check.py, each head told by
+// three-WxH-mask.png); then the same pose with the orange head's combine
+// Add and Multiply, each held to its own picture. With
+// SAE_CUBEMAP_RASTER=llvmpipe the pictures are three.js's on Mesa's
+// llvmpipe as well (three-WxH-llvmpipe*.png: README, "Held to three.js's
+// picture"). The pixels go to SAE_CUBEMAP_GRID (default
+// out/cubemap_pose_grid.txt here); SAE_CUBEMAP_DIR is this directory
+// (default "."). Run with sae's harness, from sae's checkout, after
+// gfx/build.sh (Linux: a display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/cubemap/spec_cubemap.ae ~/scm/three.js/sae-port/cubemap/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as
+// a PNG to `png`, and held to three.js's pictures (reference/check.py):
+// to its picture on SwiftShader (three-WxH`tail`.png, its heads told by
+// three-WxH-mask.png), as the earlier pages' are drawn, the whole picture
+// (each head printed: three.js's own pictures on llvmpipe and SwiftShader
+// part by more on the reflecting heads than check.py holds a head to,
+// README); and, where the lane
+// draws on Mesa's llvmpipe (SAE_CUBEMAP_RASTER=llvmpipe), to its picture
+// on llvmpipe (three-WxH-llvmpipe`tail`.png); elsewhere that one's numbers
+// are printed, not held. `tail` is "" for the pose, "-add" and
+// "-multiply" for the orange head's other combines.
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    mask = "${dir}/reference/three-${pw}x${ph}-mask.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    lmask = "${dir}/reference/three-${pw}x${ph}-llvmpipe-mask.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${mask} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what}, the whole picture, as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py --whole)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_CUBEMAP_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_CUBEMAP_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's cube map example on sae, drawn by the GPU helper") {
+        spec.it("draws three heads reflecting and refracting their cube texture, times its JavaScript, turns, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("cubemap cube textures: both", 120), "both cube textures' six faces came")
+            spec.assert_true(b.wait_for_console("cubemap cube texture: six faces, 512x512"), "512 a side")
+            spec.assert_true(b.wait_for_console_secs("cubemap model: ", 120), "the model came and OBJLoader parsed it")
+            model = b.console_after("cubemap model: ", 1)
+            println("  cubemap model: ${model}")
+            spec.assert_true(string.contains(model, "1071914 bytes, 48480 vertices") == 1, "WaltHead.obj, 48,480 vertices")
+            n = b.console_count("cubemap frame ") + 2
+            spec.assert_true(b.wait_for_console_n_secs("cubemap frame ", n, 600), "running")
+            frame = b.console_after("cubemap frame ", n)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " draws 3, textures 2, environments 2, background an environment,") == 1,
+                "three draws (the heads), two cube textures, their two plain cubes, the background drawn")
+            spec.assert_true(b.wait_for_console_secs("cubemap js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("cubemap js: ", b.console_count("cubemap js: "))
+            println("  cubemap js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("cubemap view ") > 0 {
+                vw, vh = size_(b.console_after("cubemap view ", b.console_count("cubemap view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000, "the picture read")
+
+            // A drag across the view: OrbitControls turn the camera round
+            // the heads.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("cubemap camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("cubemap camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "0.000, 0.000, 13.000") == 0, "the drag turned the camera from where the example puts it")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != first, "the turned camera's picture is a new one")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_CUBEMAP_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_CUBEMAP_GRID")
+            if out == null || out == "" { out = "out/cubemap_pose_grid.txt" }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("cubemap pose at ", 120), "the pose held and drawn")
+            line = b.console_after("cubemap pose at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, "camera 0.000, 0.000, 13.000; 3 draws, 2 textures, 2 environments, background an environment, orange mix") == 1,
+                "the camera where the example starts it, three draws, the example's combines")
+            sleep(1000)
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/cubemap-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/cubemap-sae-view.png", "", "the pose")
+
+            b.click("Add")
+            spec.assert_true(b.wait_for_console_secs("cubemap combine add shown", 30), "the orange head's combine Add, drawn")
+            sleep(500)
+            hold_(dir, pw, ph, "out/cubemap_add_grid.txt", "out/cubemap-sae-add.png", "-add", "the pose, the orange head added")
+
+            b.click("Multiply")
+            spec.assert_true(b.wait_for_console_secs("cubemap combine multiply shown", 30), "the orange head's combine Multiply, drawn")
+            sleep(500)
+            hold_(dir, pw, ph, "out/cubemap_multiply_grid.txt", "out/cubemap-sae-multiply.png", "-multiply", "the pose, the orange head multiplied")
+        }
+    }
+    return spec.run_summary(fw)
+}

@@ -245,6 +245,30 @@ Why this shape:
     three.js's own `Raycaster` picks there, are held to `WebGLRenderer`'s
     (README).
 
+15. A Lambert's or Phong's own envMap (2026-12-10, `sae-port/cubemap/`):
+    `webgl_materials_cubemap`, Walt's head (`WaltHead.obj`, 48,480
+    vertices, parsed by the examples' own `OBJLoader`, which stays
+    JavaScript) three times, each a `MeshLambertMaterial` whose `envMap` is
+    the SwedishRoyalCastle cube texture: reflecting it and multiplied
+    (`MultiplyOperation`, reflectivity 1), refracting it
+    (`CubeRefractionMapping`, `refractionRatio` 0.95), reflecting it mixed
+    in at 0.3 (`MixOperation`), the cube the scene's background, the camera
+    on `OrbitControls`. three.js reads such an envMap as it is, not as a
+    PMREM (`usePMREM` is false for these two materials with an envMap), in
+    envmap_fragment: the view's direction to the pixel reflected about its
+    normal or refracted through it, read from the cube at the level the
+    pixel's footprint asks, then combined with the outgoing light. So
+    `AeRenderer` sends a plain cube of the texture (the one a background
+    has) as the draw's own environment, with the material's mapping,
+    `combine`, `reflectivity` and `refractionRatio`, and ae3d's Lambert and
+    Phong do what envmap_fragment does (ae3d.batch version 11,
+    aether-lang-dev/ae3d#1397: draws grow to 101 words).
+    `AeCubeTextureLoader` now asks for a cube's faces one after another
+    (sae holds a page to eight requests in flight; the example loads two
+    cube textures at once). Its reference pose, and the orange head's
+    combine as Add and Multiply, are held to `WebGLRenderer`'s pictures
+    (README).
+
 16. Material arrays, translucent planes and typed text (2026-12-10,
     `sae-port/text/`): `webgl_geometry_text`, "three.js" as `TextGeometry`
     (three.js's own `FontLoader` and `TextGeometry`, the optimer bold
@@ -268,10 +292,10 @@ Why this shape:
     within 1/255 on the same llvmpipe).
 
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
-decision, and ae3d's motion code is Nic's); a Lambert's or Phong's own
-`envMap` (three.js's envmap_fragment: reflection or refraction mixed by
-`combine` and `reflectivity`, the marching cubes example's chrome and
-liquid); a geometry's own tangents (`USE_TANGENT`) and a
+decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
+(per vertex, `vReflect`), an equirectangular envMap on a Lambert or Phong,
+and the marching cubes page's chrome and liquid (Lambert with an envMap,
+now drawable); a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
 and displacement maps; `MeshPhysicalMaterial` (clearcoat, sheen,
 transmission, iridescence: the glTF extensions); the glTF compression
