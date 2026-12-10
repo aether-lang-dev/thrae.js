@@ -1,0 +1,102 @@
+// A normal map on the back side (page/index.ts): four open bowls each a
+// Mesh of a MeshStandardMaterial with a bump pattern made in code as its
+// normalMap, the top row showing the inside (BackSide, DoubleSide), the bottom
+// the outside (FrontSide, DoubleSide). Held to: the batches (no error from the
+// helper, four draws), and a reference pose whose every pixel, and the bowls',
+// is held to three.js's own WebGLRenderer's picture of it
+// (reference/three-WxH*.png, by reference/make_ref.sh; reference/check.py): on
+// SwiftShader printed, and where the lane draws on Mesa's llvmpipe
+// (SAE_NORMALSIDE_RASTER=llvmpipe, Mesa 26.3 on cachyos) on the same llvmpipe,
+// held. Without AeRenderer's negate of a BackSide material's normalScale the
+// top left bowl's bumps are lit the other way round and this does not hold.
+// The pixels go to SAE_NORMALSIDE_GRID (default out/normalside_pose_grid.txt
+// here); SAE_NORMALSIDE_DIR is this directory (default "."). Run with sae's
+// harness, from sae's checkout, after gfx/build.sh (Linux: a display, Xvfb is
+// fine):
+//   SAE_NORMALSIDE_RASTER=llvmpipe SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/normalside/spec_normalside.ae ~/scm/three.js/sae-port/normalside/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+llvmpipe_held_() {
+    raster = os.getenv("SAE_NORMALSIDE_RASTER")
+    if raster != null && raster == "llvmpipe" {
+        return 1
+    }
+    return 0
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as a
+// PNG to `png`, and held to three.js's pictures (reference/check.py).
+hold_(dir: string, pw: int, ph: int, out: string, png: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader (printed):")
+        _r2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${png}.diff.png")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        if llvmpipe_held_() == 1 {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_NORMALSIDE_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "a normal map on the back side, drawn by the GPU helper") {
+        spec.it("draws four bowls, BackSide, DoubleSide, FrontSide and DoubleSide, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("normalside frame 60: ", 600), "running")
+            frame = b.console_after("normalside frame 60: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, "draws 4, textures 1, ") == 1, "four draws, one texture: the bump pattern")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("normalside pose at ", 120), "the pose drawn")
+            line = b.console_after("normalside pose at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_NORMALSIDE_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_NORMALSIDE_GRID")
+            if out == null || out == "" { out = "out/normalside_pose_grid.txt" }
+            win = "out/normalside-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, out, "out/normalside-sae-view.png", "the pose")
+        }
+    }
+    return spec.run_summary(fw)
+}

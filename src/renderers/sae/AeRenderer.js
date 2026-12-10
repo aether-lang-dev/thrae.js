@@ -1421,8 +1421,12 @@ class AeRenderer {
 
 		}
 
-		f[ at + 55 ] = more[ 0 ] !== 0 ? material.normalScale.x : 1;
-		f[ at + 56 ] = more[ 0 ] !== 0 ? material.normalScale.y : 1;
+		// WebGLMaterials negates a BackSide material's normalScale (the
+		// frame of its normal map is that of the turned-round normal); a
+		// DoubleSide one's back faces are turned by ae3d (tbn_turn).
+		const nsign = material.side === BackSide ? - 1 : 1;
+		f[ at + 55 ] = more[ 0 ] !== 0 ? nsign * material.normalScale.x : 1;
+		f[ at + 56 ] = more[ 0 ] !== 0 ? nsign * material.normalScale.y : 1;
 		f[ at + 78 ] = more[ 3 ] !== 0 ? material.aoMapIntensity : 1;
 
 		// Its own environment (version 9: the material's envMap, a PMREM),

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The pose page/index.ts holds ("Reference pose"), drawn by three.js's own
+  WebGLRenderer in a browser: four open bowls (hemispheres of a
+  SphereGeometry) each a Mesh of a MeshStandardMaterial with a normal map
+  (a bump pattern made in code), under an AmbientLight and a
+  DirectionalLight, at ?w=&h= pixels, without antialiasing (ae3d's canvas has
+  none yet): the top row opens toward the camera (BackSide, DoubleSide), the
+  bottom row shows the outside (FrontSide, DoubleSide). The canvas's PNG is
+  put into the page as text, for make_ref.sh to read with the browser's
+  dump-dom. MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js" } }
+	</script>
+</head>
+<body>
+	<script type="module">
+		import * as THREE from 'three';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+
+		const camera = new THREE.PerspectiveCamera( 40, W / H, 1, 2000 );
+		camera.position.set( 0, 0, 620 );
+
+		const scene = new THREE.Scene();
+		scene.add( new THREE.AmbientLight( 0xffffff, 0.4 ) );
+		const light = new THREE.DirectionalLight( 0xffffff, 3 );
+		light.position.set( - 1, 1, 1.5 );
+		scene.add( light );
+
+		// page/index.ts's bumps()
+		function bumps( size, k ) {
+
+			const data = new Uint8Array( size * size * 4 );
+			for ( let y = 0; y < size; y ++ ) {
+
+				for ( let x = 0; x < size; x ++ ) {
+
+					const u = ( x + 0.5 ) / size, v = ( y + 0.5 ) / size;
+					const a = Math.PI * 12;
+					const gx = - k * a * Math.cos( a * u ) * Math.sin( a * v ) / 12;
+					const gy = - k * a * Math.sin( a * u ) * Math.cos( a * v ) / 12;
+					const l = Math.sqrt( gx * gx + gy * gy + 1 );
+					const at = ( y * size + x ) * 4;
+					data[ at ] = Math.round( ( gx / l * 0.5 + 0.5 ) * 255 );
+					data[ at + 1 ] = Math.round( ( gy / l * 0.5 + 0.5 ) * 255 );
+					data[ at + 2 ] = Math.round( ( 1 / l * 0.5 + 0.5 ) * 255 );
+					data[ at + 3 ] = 255;
+
+				}
+
+			}
+
+			const t = new THREE.DataTexture( data, size, size, THREE.RGBAFormat );
+			t.wrapS = t.wrapT = THREE.RepeatWrapping;
+			t.minFilter = t.magFilter = THREE.LinearFilter;
+			t.generateMipmaps = false;
+			t.needsUpdate = true;
+			return t;
+
+		}
+
+		const normalMap = bumps( 128, 0.8 );
+
+		const bowl = ( side, x, y, opening ) => {
+
+			const material = new THREE.MeshStandardMaterial( {
+				color: 0xd0a060, roughness: 0.55, metalness: 0,
+				normalMap: normalMap, normalScale: new THREE.Vector2( 1, 0.7 ), side: side
+			} );
+			const geometry = new THREE.SphereGeometry( 110, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2 );
+			const mesh = new THREE.Mesh( geometry, material );
+			mesh.position.set( x, y, 0 );
+			mesh.rotation.x = - opening * Math.PI / 2;
+			scene.add( mesh );
+
+		};
+
+		bowl( THREE.BackSide, - 150, 110, 1 );
+		bowl( THREE.DoubleSide, 150, 110, 1 );
+		bowl( THREE.FrontSide, - 150, - 110, - 1 );
+		bowl( THREE.DoubleSide, 150, - 110, - 1 );
+
+		const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+		renderer.setPixelRatio( 1 );
+		renderer.setSize( W, H );
+		document.body.appendChild( renderer.domElement );
+		renderer.render( scene, camera );
+
+		const pre = document.createElement( 'pre' );
+		pre.id = 'pose';
+		pre.textContent = renderer.domElement.toDataURL( 'image/png' );
+		document.body.appendChild( pre );
+		const said = document.createElement( 'pre' );
+		said.id = 'said';
+		const gl = renderer.getContext();
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		said.textContent = `${renderer.info.render.calls} draw calls; ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}`;
+		document.body.appendChild( said );
+
+	</script>
+</body>
+</html>
