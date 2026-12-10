@@ -1,0 +1,172 @@
+// three.js's clearcoat example as a sae page (page/index.ts), drawn: four
+// spheres in MeshPhysicalMaterials with a clearcoat (the car paint's flakes,
+// the fibers' carbon, the golf ball's and the red metal's scratched
+// clearcoat normal map), the pisaHDR cube (HDRCubeTextureLoader's half
+// floats) their environment and the background, a PointLight going round.
+// Held to: the cube's six faces (256 a side, half floats), the five maps
+// and the flakes come, the batches (five draws, seven textures, the cube's
+// PMREM and its plain cube for the background, no error from the helper),
+// the page's JavaScript timed ("clearcoat js", printed), a drag over the
+// view turning the camera (OrbitControls), and a reference pose whose every
+// pixel, and the spheres', is held to three.js's own WebGLRenderer's
+// picture of it (reference/three-WxH.png, by reference/make_ref.sh;
+// reference/check.py, the spheres told by three-WxH-mask.png); then the
+// light at timer 0.25 and every clearcoatRoughness 0.6, each held to its
+// own picture. With SAE_CLEARCOAT_RASTER=llvmpipe the pictures are
+// three.js's on Mesa's llvmpipe as well (three-WxH-llvmpipe*.png: README,
+// "Held to three.js's picture"). The pixels go to out/; SAE_CLEARCOAT_DIR
+// is this directory (default ".").
+// Run with sae's harness, from sae's checkout, after gfx/build.sh (Linux: a
+// display, Xvfb is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/clearcoat/spec_clearcoat.ae ~/scm/three.js/sae-port/clearcoat/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as
+// a PNG to `png`, and held to three.js's pictures (reference/check.py): to
+// its picture on SwiftShader (three-WxH`tail`.png, the spheres told by
+// three-WxH`mtail`.png), as the earlier pages' are drawn, the whole picture
+// (the spheres printed); and, where the lane draws on Mesa's llvmpipe
+// (SAE_CLEARCOAT_RASTER=llvmpipe), to its picture on llvmpipe
+// (three-WxH-llvmpipe`tail`.png), the spheres too; elsewhere that one's
+// numbers are printed, not held. `tail` is "" for the pose, "-light2" and
+// "-rough" for the light at timer 0.25 and every clearcoatRoughness 0.6;
+// `mtail` "-mask".
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, mtail: string, what: string) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    mask = "${dir}/reference/three-${pw}x${ph}${mtail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    lmask = "${dir}/reference/three-${pw}x${ph}-llvmpipe${mtail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py --whole ${out} ${ref} ${mask} ${png}.diff.png")
+        spec.assert_true(rc2 == 0, "${what}, the whole picture, as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py --whole)")
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_CLEARCOAT_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${lmask} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_CLEARCOAT_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's clearcoat example on sae, drawn by the GPU helper") {
+        spec.it("draws four clearcoated spheres in the pisaHDR cube, times its JavaScript, turns, and holds three reference poses") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("clearcoat cube texture: six faces, 256x256, half floats", 120), "the pisaHDR cube's six faces came, parsed by HDRLoader, half floats 256 a side")
+            spec.assert_true(b.wait_for_console_secs("clearcoat flakes: FlakesTexture's 512x512 canvas drawn in ", 120), "FlakesTexture drew its flakes on an AeCanvas")
+            println("  clearcoat flakes: ${b.console_after("clearcoat flakes: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("clearcoat spheres: four, 2145 vertices each", 120), "the spheres made")
+            println("  clearcoat spheres: ${b.console_after("clearcoat spheres: ", 1)}")
+            spec.assert_true(b.wait_for_console_secs("clearcoat maps: all five", 120), "the five maps came")
+            n = b.console_count("clearcoat frame ") + 2
+            spec.assert_true(b.wait_for_console_n_secs("clearcoat frame ", n, 600), "running")
+            frame = b.console_after("clearcoat frame ", n)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, ", textures 7, environments 2, background an environment,") == 1 &&
+                (string.contains(frame, " draws 4, ") == 1 || string.contains(frame, " draws 5, ") == 1),
+                "four or five draws (four spheres, the light's sphere when it is in view), seven textures (five maps, the flakes, the cube), the cube's PMREM and plain cube, the background")
+            spec.assert_true(b.wait_for_console_secs("clearcoat js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("clearcoat js: ", b.console_count("clearcoat js: "))
+            println("  clearcoat js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("clearcoat view ") > 0 {
+                vw, vh = size_(b.console_after("clearcoat view ", b.console_count("clearcoat view ")))
+            }
+
+            // Held first, so that the light going round does not change the
+            // picture under the drag.
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("clearcoat pose at ", 120), "the pose held and drawn")
+            sleep(500)
+            first = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000, "the picture read")
+
+            // A drag across the view: OrbitControls turn the camera round
+            // the spheres.
+            cx = vw / 2
+            cy = vh / 2
+            b.vg_click(cx, cy)
+            k = 1
+            while k <= 8 {
+                b.vg_move(cx + k * 15, cy)
+                sleep(30)
+                k = k + 1
+            }
+            b.vg_release(cx + 120, cy)
+            spec.assert_true(b.wait_for_console_secs("clearcoat camera at ", 10), "the drag reached OrbitControls")
+            turned = b.console_after("clearcoat camera at ", 1)
+            println("  dragged: camera at ${turned}")
+            spec.assert_true(string.contains(turned, "0.000, 0.000, 10.000") == 0, "the drag turned the camera from where the example puts it")
+            sleep(1500)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != first, "the turned camera's picture is a new one")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_CLEARCOAT_DIR")
+            if dir == null || dir == "" { dir = "." }
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_n_secs("clearcoat pose at ", 2, 120), "the pose held and drawn again")
+            line = b.console_after("clearcoat pose at ", 2)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, "camera 0.000, 0.000, 10.000; timer 0, clearcoatRoughness the example's; 4 draws, 7 textures, 2 environments, background an environment") == 1,
+                "the camera where the example starts it, the light at timer 0 (its sphere above the view, culled as WebGLRenderer culls it): four draws")
+            sleep(1000)
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/clearcoat-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            hold_(dir, pw, ph, "out/clearcoat_pose_grid.txt", "out/clearcoat-sae-view.png", "", "-mask", "the pose")
+
+            b.click("Light 2")
+            spec.assert_true(b.wait_for_console_n_secs("clearcoat pose at ", 3, 60), "the light at timer 0.25, drawn")
+            spec.assert_true(string.contains(b.console_after("clearcoat pose at ", 3), "timer 0.25, clearcoatRoughness the example's; 5 draws") == 1, "at 0.25, the light's sphere in view")
+            sleep(500)
+            hold_(dir, pw, ph, "out/clearcoat_light2_grid.txt", "out/clearcoat-sae-light2.png", "-light2", "-mask", "the light at timer 0.25")
+
+            b.click("Rough coat")
+            spec.assert_true(b.wait_for_console_n_secs("clearcoat pose at ", 4, 60), "every clearcoatRoughness 0.6, drawn")
+            spec.assert_true(string.contains(b.console_after("clearcoat pose at ", 4), "clearcoatRoughness 0.6") == 1, "at 0.6")
+            sleep(500)
+            hold_(dir, pw, ph, "out/clearcoat_rough_grid.txt", "out/clearcoat-sae-rough.png", "-rough", "-mask", "every clearcoatRoughness 0.6")
+        }
+    }
+    return spec.run_summary(fw)
+}

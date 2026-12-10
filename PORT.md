@@ -340,13 +340,40 @@ Why this shape:
     with the example's 16 matches `WebGLRenderer`'s on the same llvmpipe
     (100.00% of every pixel within 1/255, the geometries 99.99%).
 
+19. MeshPhysicalMaterial's clearcoat, a cube of half floats, a canvas's
+    circles (2026-12-10, `sae-port/clearcoat/`):
+    `webgl_materials_physical_clearcoat`, four spheres in
+    `MeshPhysicalMaterial`s with a clearcoat (the car paint's flakes, the
+    fibers' carbon, the golf ball's and the red metal's scratched
+    `clearcoatNormalMap`), in the pisaHDR cube (`HDRCubeTextureLoader`'s
+    six Radiance files, parsed by its own `HDRLoader` on QuickJS into half
+    floats, `AeHDRCubeTextureLoader` fetching them by sae's http), a
+    `PointLight` going round, ACES at 1.25. ae3d.batch version 13
+    (aether-lang-dev/ae3d#1418) is the physical material's whole format,
+    planned once for steps 19 to 21: draws grow to 166 words, 56 of them the
+    physical material's: four slots (a texture and its uv matrix each, the
+    maps of one texture and matrix sharing one: a glTF's), the clearcoat, the
+    sheen, the specular (ior, intensity, colour) and the transmission (its
+    words refused unless 0 until step 21). ae3d draws it with a pixel
+    shader of its own (`physical_pixel`: the standard's sixteen samplers
+    less a spot light's projected map, plus the four slots) as three.js's
+    `meshphysical.glsl.js` does, and takes a cube of pixels (of bytes or
+    half floats, a `CubeTexture` of `DataTexture`s) and a cube read without
+    mipmaps. `FlakesTexture` draws on an `AeCanvas`, which gained whole
+    circles (`arc`, `fill`), anti-aliased by distance as a GPU canvas is
+    (Chromium's flakes within 1/255 at 90% of their pixels), its
+    `Math.random` seeded on both sides. Its three poses match
+    `WebGLRenderer`'s pictures on the same llvmpipe to 100.00% of every
+    pixel within 6/255 (the spheres 99.91% to 99.96% within 1/255) (README).
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
 Phong; a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
-maps; `MeshPhysicalMaterial` (clearcoat, sheen,
-transmission, iridescence: the glTF extensions); the glTF compression
+maps; `MeshPhysicalMaterial`'s transmission (step 21, its words in
+version 13), iridescence, anisotropy, dispersion and diffuse roughness, and
+a spot light's projected map on a physical draw; the glTF compression
 decoders (Draco, meshopt, KTX2); a general answer for `ShaderMaterial` (the
 sky's mark is one shader's copy); a `BackSide` material's normal map
 (`WebGLMaterials` negates its `normalScale`, `AeRenderer` does not yet);
@@ -354,7 +381,7 @@ displacement on `MeshNormalMaterial` (warned, not drawn). A mesh's vertex
 colours still ride in ae3d's vertex's uv, so a mesh with both colours and
 a map draws the map alone: ae3d's GL meshes have no colour attribute of
 their own (position, uv, normal and occlusion), and giving them one is a
-change to `gl/module.ae`, shared with Vulkan and Nic's work, so version 12
+change to `gl/module.ae`, shared with Vulkan and Nic's work, so version 13
 leaves it.
 
 Reference lanes (2026-12-10): a page is held to three.js's `WebGLRenderer` on
