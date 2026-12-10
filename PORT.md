@@ -296,6 +296,22 @@ Why this shape:
     "sae") are held to `WebGLRenderer`'s pictures of them (README: every pixel
     within 1/255 on the same llvmpipe).
 
+18. Geometries, DoubleSide and a map's anisotropy (2026-12-10,
+    `sae-port/geometries/`): `webgl_geometries`, 19 `Mesh`es of the built-in
+    geometries (sphere to capsule, and the examples' `ParametricGeometry`'s
+    plane, Klein bottle and Mobius strip) sharing one `MeshPhongMaterial`
+    with the UV-grid JPEG as its map (`RepeatWrapping`, sRGB) on both sides
+    (`DoubleSide`), a `PointLight` carried by the camera, the camera going
+    round and every mesh turning. The batch's format needed nothing new
+    (version 11): `DoubleSide`, wrapping, sRGB and the JPEG were all there,
+    and sae's pose matches `WebGLRenderer`'s on the same llvmpipe to every
+    pixel within 1/255 when the map's `anisotropy` is 1. The example sets 16,
+    which ae3d.batch has no word for: a batch's textures are made without the
+    anisotropic filtering ae3d's own loader sets, so the grid's lines at a
+    slant are blurrier than three.js's (README, "What it took": 59.4% of the
+    geometries' pixels within 6/255 of the 16 picture); it wants a texture
+    flag in the batch's next version.
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or

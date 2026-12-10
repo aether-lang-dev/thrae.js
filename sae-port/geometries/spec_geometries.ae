@@ -1,0 +1,160 @@
+// three.js's geometries example as a sae page (page/index.ts), drawn: 19
+// built-in geometries (sphere, icosahedron, octahedron, tetrahedron, plane,
+// box, circle, ring, cylinder, lathe, torus, torus knot, capsule and
+// ParametricGeometry's plane, Klein bottle and Mobius strip) each a Mesh of
+// one MeshPhongMaterial with the UV grid as its map (a JPEG, RepeatWrapping,
+// anisotropy 16, sRGB) on both sides, the camera going round them and every
+// mesh turning. Held to: the texture's image file comes, the
+// batches (no error from the helper), the page's JavaScript timed a frame
+// ("geometries js", printed), the picture moving, Pause and Resume (each
+// greyed out while the other applies), and a reference pose (the clock held
+// at 0.6) whose every pixel is held to three.js's own WebGLRenderer's
+// picture of it (reference/three-WxH.png, by reference/make_ref.sh;
+// reference/check.py), the geometries on their own too; held to its picture
+// with the map's anisotropy 1 (-aniso1: a batch's texture has none), and
+// its picture with the example's 16 printed (README, "Anisotropy"). With
+// SAE_GEOMS_RASTER=llvmpipe the pictures are three.js's on Mesa's llvmpipe as
+// well (three-WxH-llvmpipe.png: README, "Held to three.js's picture"). The
+// pixels go to SAE_GEOMS_GRID (default out/geoms_pose_grid.txt here);
+// SAE_GEOMETRIES_DIR is this directory (default "."). Run with sae's
+// harness, from sae's checkout, after gfx/build.sh (Linux: a display, Xvfb
+// is fine):
+//   SAE_TEST_FLAGS=--uncontained-gfx tests/run_spec.sh ~/scm/three.js/sae-port/geometries/spec_geometries.ae ~/scm/three.js/sae-port/geometries/page
+// MIT.
+import std.spec
+import std.string
+import std.os
+import std.fs
+import saedriver as b
+import uidriver
+
+// "WxH" as its two numbers.
+size_(s: string) -> (int, int) {
+    x = string.string_index_of(s, "x")
+    w, _ = string.to_int(string.string_substring(s, 0, x))
+    h, _ = string.to_int(string.string_substring(s, x + 1, string.length(s)))
+    return w, h
+}
+
+// The view's pixels now written to `out` ("W H", then a pixel a line), as a
+// PNG to `png`, and held to three.js's pictures (reference/check.py): to its
+// picture on SwiftShader (three-WxH.png), as the earlier pages' are, every
+// pixel and the geometries on their own; and, where the lane draws on Mesa's
+// llvmpipe (SAE_GEOMS_RASTER=llvmpipe), to its picture on llvmpipe
+// (three-WxH-llvmpipe.png); elsewhere that one's numbers are printed, not
+// held.
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string, held: int) {
+    grid = b.vg_grid(pw, ph, 1)
+    rows = string.string_split(grid, "\n")
+    n = string.string_array_size(rows)
+    string.string_array_free(rows)
+    spec.assert_true(n >= pw * ph, "${what}: every pixel read (${n} lines for ${pw * ph})")
+    werr = fs.write(out, "${pw} ${ph}\n${grid}")
+    spec.assert_str_eq(werr, "", "${what}: the pixels written to ${out}")
+    rc = os.system("python3 -I ${dir}/../grid2png.py ${out} ${png}")
+    spec.assert_true(rc == 0, "${what}: ${png} written")
+    ref = "${dir}/reference/three-${pw}x${ph}${tail}.png"
+    lref = "${dir}/reference/three-${pw}x${ph}-llvmpipe${tail}.png"
+    if fs.exists(ref) == 1 {
+        println("  ${what}, against three.js on SwiftShader:")
+        rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}.diff.png")
+        if held == 1 {
+            spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py)")
+        } else {
+            println("  (printed, not held: README, \"Anisotropy\")")
+        }
+    } else {
+        println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
+    }
+    if fs.exists(lref) == 1 {
+        println("  ${what}, against three.js on Mesa 26.3's llvmpipe:")
+        raster = os.getenv("SAE_GEOMS_RASTER")
+        if raster != null && raster == "llvmpipe" {
+            rc3 = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            if held == 1 {
+                spec.assert_true(rc3 == 0, "${what} as three.js's WebGLRenderer draws it on the same llvmpipe (reference/check.py)")
+            } else {
+                println("  (printed, not held: README, \"Anisotropy\")")
+            }
+        } else {
+            _r = os.system("python3 -I ${dir}/reference/check.py ${out} ${lref} ${png}.diff-llvmpipe.png")
+            println("  (not held here: SAE_GEOMS_RASTER is not llvmpipe, the lane's Mesa is not the reference's)")
+        }
+    }
+}
+
+main() {
+    fw = spec.init()
+    uidriver.wait_server()
+    spec.describe(fw, "three.js's geometries example on sae, drawn by the GPU helper") {
+        spec.it("draws the geometries in one textured Phong material, turns them, times its JavaScript, and holds a reference pose") callback {
+            b.navigate(b.test_url("/"))
+            spec.assert_true(b.wait_for_console_secs("geometries texture: ", 120), "the UV grid's image file came")
+            spec.assert_true(b.wait_for_console_secs("geometries frame 120: ", 600), "running")
+            frame = b.console_after("geometries frame 120: ", 1)
+            println("  ${frame}")
+            spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
+            spec.assert_true(string.contains(frame, " textures 1, ") == 1, "one texture: the UV grid")
+            spec.assert_true(b.wait_for_console_secs("geometries js: ", 120), "the page's JavaScript timed")
+            js = b.console_after("geometries js: ", b.console_count("geometries js: "))
+            println("  geometries js: ${js}")
+
+            vw = 776
+            vh = 460
+            if b.console_count("geometries view ") > 0 {
+                vw, vh = size_(b.console_after("geometries view ", b.console_count("geometries view ")))
+            }
+            first = b.vg_grid(vw, vh, 4)
+            sleep(1500)
+            second = b.vg_grid(vw, vh, 4)
+            spec.assert_true(string.length(first) > 1000 && first != second, "the picture moves as the camera goes round and the meshes turn")
+
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "running: Pause enabled")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 0, "running: Resume greyed out")
+            b.click("Pause")
+            spec.assert_true(b.wait_for_console_secs("geometries paused", 30), "paused")
+            spec.assert_true(b.wait_for_widget_bool("button", "Pause", "enabled", 0), "paused: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "paused: Resume enabled")
+            sleep(500)
+            p1 = b.vg_grid(vw, vh, 4)
+            sleep(1000)
+            p2 = b.vg_grid(vw, vh, 4)
+            spec.assert_true(p1 == p2, "paused, the picture stays where it stopped")
+
+            b.click("Resume")
+            spec.assert_true(b.wait_for_console_secs("geometries resumed", 30), "resumed")
+            spec.assert_true(b.wait_for_widget_bool("button", "Resume", "enabled", 0), "resumed: Resume greyed out")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 1, "resumed: Pause enabled")
+            sleep(2000)
+            spec.assert_true(b.vg_grid(vw, vh, 4) != p2, "resumed, the scene moves again")
+
+            b.click("Reference pose")
+            spec.assert_true(b.wait_for_console_secs("geometries pose timer 0.6 at ", 120), "the pose held and drawn")
+            line = b.console_after("geometries pose timer 0.6 at ", 1)
+            pw, ph = size_(string.string_substring(line, 0, string.string_index_of(line, " ")))
+            println("  pose: ${line}")
+            spec.assert_true(string.contains(line, " shown: 16 draws, 1 textures") == 1, "16 draws, as three.js's own count there (reference/ref.html: 3 of the 19 are out of view)")
+            spec.assert_eq(b.widget_bool("button", "Pause", "enabled"), 0, "the reference pose: Pause greyed out")
+            spec.assert_eq(b.widget_bool("button", "Resume", "enabled"), 1, "the reference pose: Resume enabled")
+
+            _m = fs.mkdir_p("out")
+            dir = os.getenv("SAE_GEOMETRIES_DIR")
+            if dir == null || dir == "" { dir = "." }
+            out = os.getenv("SAE_GEOMS_GRID")
+            if out == null || out == "" { out = "out/geoms_pose_grid.txt" }
+
+            // The pose as pictures (README "Screenshots"): the whole window
+            // as sae's driver sees it, and the view's exact pixels.
+            win = "out/geoms-sae-window.png"
+            spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
+            // The pose is held to three.js's picture of it with the map's
+            // anisotropy 1, which is what a batch's texture is drawn with
+            // (ae3d.batch has no field for anisotropy, and the example's 16
+            // is the one thing in this scene sae cannot draw yet); the
+            // example's own, 16, printed.
+            hold_(dir, pw, ph, out, "out/geoms-sae-view.png", "-aniso1", "the pose, anisotropy 1", 1)
+            hold_(dir, pw, ph, out, "out/geoms-sae-view.png", "", "the pose, the example's anisotropy 16", 0)
+        }
+    }
+    return spec.run_summary(fw)
+}
