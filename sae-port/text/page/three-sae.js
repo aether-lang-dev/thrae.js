@@ -4,7 +4,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// ../../src/constants.js
+// src/constants.js
 var REVISION = "188dev";
 var MOUSE = { LEFT: 0, MIDDLE: 1, RIGHT: 2, ROTATE: 0, DOLLY: 1, PAN: 2 };
 var TOUCH = { ROTATE: 0, PAN: 1, DOLLY_PAN: 2, DOLLY_ROTATE: 3 };
@@ -236,7 +236,7 @@ var RenderObjectRefreshType = {
   FULL: 2
 };
 
-// ../../src/utils.js
+// src/utils.js
 function arrayNeedsUint32(array) {
   for (let i = array.length - 1; i >= 0; --i) {
     if (array[i] >= 65535) return true;
@@ -369,7 +369,7 @@ var ReversedDepthFuncs = {
   [GreaterEqualDepth]: LessEqualDepth
 };
 
-// ../../src/core/EventDispatcher.js
+// src/core/EventDispatcher.js
 var EventDispatcher = class {
   /**
    * Adds the given event listener to the given event type.
@@ -436,7 +436,7 @@ var EventDispatcher = class {
   }
 };
 
-// ../../src/math/MathUtils.js
+// src/math/MathUtils.js
 var _lut = ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "0a", "0b", "0c", "0d", "0e", "0f", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "1a", "1b", "1c", "1d", "1e", "1f", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "2a", "2b", "2c", "2d", "2e", "2f", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "3a", "3b", "3c", "3d", "3e", "3f", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "4a", "4b", "4c", "4d", "4e", "4f", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "5a", "5b", "5c", "5d", "5e", "5f", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "6a", "6b", "6c", "6d", "6e", "6f", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "7a", "7b", "7c", "7d", "7e", "7f", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "8a", "8b", "8c", "8d", "8e", "8f", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99", "9a", "9b", "9c", "9d", "9e", "9f", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "aa", "ab", "ac", "ad", "ae", "af", "b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "ba", "bb", "bc", "bd", "be", "bf", "c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "ca", "cb", "cc", "cd", "ce", "cf", "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "da", "db", "dc", "dd", "de", "df", "e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "ea", "eb", "ec", "ed", "ee", "ef", "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "fa", "fb", "fc", "fd", "fe", "ff"];
 var _seed = 1234567;
 var DEG2RAD = Math.PI / 180;
@@ -828,7 +828,7 @@ var MathUtils = {
   denormalize
 };
 
-// ../../src/math/Vector2.js
+// src/math/Vector2.js
 var _Vector2 = class _Vector2 {
   /**
    * Constructs a new 2D vector.
@@ -1439,7 +1439,7 @@ var _Vector2 = class _Vector2 {
 _Vector2.prototype.isVector2 = true;
 var Vector2 = _Vector2;
 
-// ../../src/math/Quaternion.js
+// src/math/Quaternion.js
 var Quaternion = class {
   /**
    * Constructs a new quaternion.
@@ -2058,7 +2058,7 @@ var Quaternion = class {
   }
 };
 
-// ../../src/math/Vector3.js
+// src/math/Vector3.js
 var _Vector3 = class _Vector3 {
   /**
    * Constructs a new 3D vector.
@@ -2968,7 +2968,7 @@ var Vector3 = _Vector3;
 var _vector = /* @__PURE__ */ new Vector3();
 var _quaternion = /* @__PURE__ */ new Quaternion();
 
-// ../../src/math/Matrix3.js
+// src/math/Matrix3.js
 var _Matrix3 = class _Matrix3 {
   /**
    * Constructs a new 3x3 matrix. The arguments are supposed to be
@@ -3455,7 +3455,7 @@ _Matrix3.prototype.isMatrix3 = true;
 var Matrix3 = _Matrix3;
 var _m3 = /* @__PURE__ */ new Matrix3();
 
-// ../../src/math/ColorManagement.js
+// src/math/ColorManagement.js
 var LINEAR_REC709_TO_XYZ = /* @__PURE__ */ new Matrix3().set(
   0.4123908,
   0.3575843,
@@ -3588,7 +3588,7 @@ function LinearToSRGB(c) {
   return c < 31308e-7 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055;
 }
 
-// ../../src/extras/ImageUtils.js
+// src/extras/ImageUtils.js
 var _canvas;
 var ImageUtils = class {
   /**
@@ -3663,7 +3663,7 @@ var ImageUtils = class {
   }
 };
 
-// ../../src/textures/TextureSource.js
+// src/textures/TextureSource.js
 var _sourceId = 0;
 var TextureSource = class {
   /**
@@ -3780,7 +3780,7 @@ var Source = class extends TextureSource {
   }
 };
 
-// ../../src/textures/Texture.js
+// src/textures/Texture.js
 var _textureId = 0;
 var _tempVec3 = /* @__PURE__ */ new Vector3();
 var Texture = class _Texture extends EventDispatcher {
@@ -4116,7 +4116,7 @@ Texture.DEFAULT_IMAGE = null;
 Texture.DEFAULT_MAPPING = UVMapping;
 Texture.DEFAULT_ANISOTROPY = 1;
 
-// ../../src/math/Vector4.js
+// src/math/Vector4.js
 var _Vector4 = class _Vector4 {
   /**
    * Constructs a new 4D vector.
@@ -4850,7 +4850,7 @@ var _Vector4 = class _Vector4 {
 _Vector4.prototype.isVector4 = true;
 var Vector4 = _Vector4;
 
-// ../../src/core/RenderTarget.js
+// src/core/RenderTarget.js
 var RenderTarget = class extends EventDispatcher {
   /**
    * Render target options.
@@ -5088,7 +5088,7 @@ var RenderTarget = class extends EventDispatcher {
   }
 };
 
-// ../../src/renderers/WebGLRenderTarget.js
+// src/renderers/WebGLRenderTarget.js
 var WebGLRenderTarget = class extends RenderTarget {
   /**
    * Constructs a new render target.
@@ -5103,7 +5103,7 @@ var WebGLRenderTarget = class extends RenderTarget {
   }
 };
 
-// ../../src/textures/DataArrayTexture.js
+// src/textures/DataArrayTexture.js
 var DataArrayTexture = class extends Texture {
   /**
    * Constructs a new data array texture.
@@ -5156,7 +5156,7 @@ var DataArrayTexture = class extends Texture {
   }
 };
 
-// ../../src/renderers/WebGLArrayRenderTarget.js
+// src/renderers/WebGLArrayRenderTarget.js
 var WebGLArrayRenderTarget = class extends WebGLRenderTarget {
   /**
    * Constructs a new array render target.
@@ -5176,7 +5176,7 @@ var WebGLArrayRenderTarget = class extends WebGLRenderTarget {
   }
 };
 
-// ../../src/textures/Data3DTexture.js
+// src/textures/Data3DTexture.js
 var Data3DTexture = class extends Texture {
   /**
    * Constructs a new 3D data texture.
@@ -5210,7 +5210,7 @@ var Data3DTexture = class extends Texture {
   }
 };
 
-// ../../src/renderers/WebGL3DRenderTarget.js
+// src/renderers/WebGL3DRenderTarget.js
 var WebGL3DRenderTarget = class extends WebGLRenderTarget {
   /**
    * Constructs a new 3D render target.
@@ -5230,7 +5230,7 @@ var WebGL3DRenderTarget = class extends WebGLRenderTarget {
   }
 };
 
-// ../../src/math/Matrix4.js
+// src/math/Matrix4.js
 var _Matrix4 = class _Matrix4 {
   /**
    * Constructs a new 4x4 matrix. The arguments are supposed to be
@@ -6371,7 +6371,7 @@ var _x = /* @__PURE__ */ new Vector3();
 var _y = /* @__PURE__ */ new Vector3();
 var _z = /* @__PURE__ */ new Vector3();
 
-// ../../src/math/Euler.js
+// src/math/Euler.js
 var _matrix = /* @__PURE__ */ new Matrix4();
 var _quaternion2 = /* @__PURE__ */ new Quaternion();
 var Euler = class _Euler {
@@ -6658,7 +6658,7 @@ var Euler = class _Euler {
 };
 Euler.DEFAULT_ORDER = "XYZ";
 
-// ../../src/core/Layers.js
+// src/core/Layers.js
 var Layers = class {
   /**
    * Constructs a new layers instance, with membership
@@ -6732,7 +6732,7 @@ var Layers = class {
   }
 };
 
-// ../../src/core/Object3D.js
+// src/core/Object3D.js
 var _object3DId = 0;
 var _v12 = /* @__PURE__ */ new Vector3();
 var _q1 = /* @__PURE__ */ new Quaternion();
@@ -7715,7 +7715,7 @@ Object3D.DEFAULT_UP = /* @__PURE__ */ new Vector3(0, 1, 0);
 Object3D.DEFAULT_MATRIX_AUTO_UPDATE = true;
 Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE = true;
 
-// ../../src/objects/Group.js
+// src/objects/Group.js
 var Group = class extends Object3D {
   constructor() {
     super();
@@ -7724,7 +7724,7 @@ var Group = class extends Object3D {
   }
 };
 
-// ../../src/renderers/webxr/WebXRController.js
+// src/renderers/webxr/WebXRController.js
 var _moveEvent = { type: "move" };
 var WebXRController = class {
   /**
@@ -7977,7 +7977,7 @@ var WebXRController = class {
   }
 };
 
-// ../../src/math/Color.js
+// src/math/Color.js
 var _colorKeywords = {
   "aliceblue": 15792383,
   "antiquewhite": 16444375,
@@ -8734,7 +8734,7 @@ var Color = class {
 var _color = /* @__PURE__ */ new Color();
 Color.NAMES = _colorKeywords;
 
-// ../../src/scenes/FogExp2.js
+// src/scenes/FogExp2.js
 var FogExp2 = class _FogExp2 {
   /**
    * Constructs a new fog.
@@ -8772,7 +8772,7 @@ var FogExp2 = class _FogExp2 {
   }
 };
 
-// ../../src/scenes/Fog.js
+// src/scenes/Fog.js
 var Fog = class _Fog {
   /**
    * Constructs a new fog.
@@ -8813,7 +8813,7 @@ var Fog = class _Fog {
   }
 };
 
-// ../../src/scenes/Scene.js
+// src/scenes/Scene.js
 var Scene = class extends Object3D {
   /**
    * Constructs a new scene.
@@ -8861,7 +8861,7 @@ var Scene = class extends Object3D {
   }
 };
 
-// ../../src/math/Triangle.js
+// src/math/Triangle.js
 var _v0 = /* @__PURE__ */ new Vector3();
 var _v13 = /* @__PURE__ */ new Vector3();
 var _v2 = /* @__PURE__ */ new Vector3();
@@ -9239,7 +9239,7 @@ var Triangle = class _Triangle {
   }
 };
 
-// ../../src/math/Box3.js
+// src/math/Box3.js
 var Box3 = class {
   /**
    * Constructs a new bounding box.
@@ -9786,7 +9786,7 @@ function satForAxes(axes, v0, v1, v2, extents) {
   return true;
 }
 
-// ../../src/core/BufferAttribute.js
+// src/core/BufferAttribute.js
 var _vector3 = /* @__PURE__ */ new Vector3();
 var _vector22 = /* @__PURE__ */ new Vector2();
 var _id = 0;
@@ -10340,7 +10340,7 @@ var Float32BufferAttribute = class extends BufferAttribute {
   }
 };
 
-// ../../src/math/Sphere.js
+// src/math/Sphere.js
 var _box2 = /* @__PURE__ */ new Box3();
 var _v15 = /* @__PURE__ */ new Vector3();
 var _v23 = /* @__PURE__ */ new Vector3();
@@ -10615,7 +10615,7 @@ var Sphere = class {
   }
 };
 
-// ../../src/core/BufferGeometry.js
+// src/core/BufferGeometry.js
 var _id2 = 0;
 var _m13 = /* @__PURE__ */ new Matrix4();
 var _obj = /* @__PURE__ */ new Object3D();
@@ -11398,7 +11398,7 @@ var BufferGeometry = class _BufferGeometry extends EventDispatcher {
   }
 };
 
-// ../../src/core/InterleavedBuffer.js
+// src/core/InterleavedBuffer.js
 var InterleavedBuffer = class {
   /**
    * Constructs a new interleaved buffer.
@@ -11564,7 +11564,7 @@ function getArrayKey(array) {
   return array.buffer._uuid + ":" + array.byteOffset + ":" + array.byteLength;
 }
 
-// ../../src/core/InterleavedBufferAttribute.js
+// src/core/InterleavedBufferAttribute.js
 var _vector5 = /* @__PURE__ */ new Vector3();
 var InterleavedBufferAttribute = class _InterleavedBufferAttribute {
   /**
@@ -11926,7 +11926,7 @@ var InterleavedBufferAttribute = class _InterleavedBufferAttribute {
   }
 };
 
-// ../../src/math/Plane.js
+// src/math/Plane.js
 var _vector1 = /* @__PURE__ */ new Vector3();
 var _vector23 = /* @__PURE__ */ new Vector3();
 var _normalMatrix = /* @__PURE__ */ new Matrix3();
@@ -12193,7 +12193,7 @@ var Plane = class {
   }
 };
 
-// ../../src/materials/Material.js
+// src/materials/Material.js
 var _materialId = 0;
 var Material = class extends EventDispatcher {
   /**
@@ -12782,7 +12782,7 @@ var Material = class extends EventDispatcher {
   }
 };
 
-// ../../src/materials/SpriteMaterial.js
+// src/materials/SpriteMaterial.js
 var SpriteMaterial = class extends Material {
   /**
    * Constructs a new sprite material.
@@ -12818,7 +12818,7 @@ var SpriteMaterial = class extends Material {
   }
 };
 
-// ../../src/objects/Sprite.js
+// src/objects/Sprite.js
 var _geometry;
 var _intersectPoint = /* @__PURE__ */ new Vector3();
 var _worldScale = /* @__PURE__ */ new Vector3();
@@ -12961,7 +12961,7 @@ function transformVertex(vertexPosition, mvPosition, center, scale, sin, cos) {
   vertexPosition.applyMatrix4(_viewWorldMatrix);
 }
 
-// ../../src/objects/LOD.js
+// src/objects/LOD.js
 var _v16 = /* @__PURE__ */ new Vector3();
 var _v24 = /* @__PURE__ */ new Vector3();
 var LOD = class extends Object3D {
@@ -13134,7 +13134,7 @@ var LOD = class extends Object3D {
   }
 };
 
-// ../../src/math/Ray.js
+// src/math/Ray.js
 var _vector6 = /* @__PURE__ */ new Vector3();
 var _segCenter = /* @__PURE__ */ new Vector3();
 var _segDir = /* @__PURE__ */ new Vector3();
@@ -13588,7 +13588,7 @@ var Ray = class {
   }
 };
 
-// ../../src/materials/MeshBasicMaterial.js
+// src/materials/MeshBasicMaterial.js
 var MeshBasicMaterial = class extends Material {
   /**
    * Constructs a new mesh basic material.
@@ -13647,7 +13647,7 @@ var MeshBasicMaterial = class extends Material {
   }
 };
 
-// ../../src/objects/Mesh.js
+// src/objects/Mesh.js
 var _inverseMatrix = /* @__PURE__ */ new Matrix4();
 var _ray = /* @__PURE__ */ new Ray();
 var _sphere = /* @__PURE__ */ new Sphere();
@@ -13914,7 +13914,7 @@ function checkGeometryIntersection(object, material, raycaster, ray, uv, uv1, no
   return intersection;
 }
 
-// ../../src/objects/SkinnedMesh.js
+// src/objects/SkinnedMesh.js
 var _baseVector = /* @__PURE__ */ new Vector4();
 var _skinIndex = /* @__PURE__ */ new Vector4();
 var _skinWeight = /* @__PURE__ */ new Vector4();
@@ -14095,7 +14095,7 @@ var SkinnedMesh = class extends Mesh {
   }
 };
 
-// ../../src/objects/Bone.js
+// src/objects/Bone.js
 var Bone = class extends Object3D {
   /**
    * Constructs a new bone.
@@ -14107,7 +14107,7 @@ var Bone = class extends Object3D {
   }
 };
 
-// ../../src/textures/DataTexture.js
+// src/textures/DataTexture.js
 var DataTexture = class extends Texture {
   /**
    * Constructs a new data texture.
@@ -14135,7 +14135,7 @@ var DataTexture = class extends Texture {
   }
 };
 
-// ../../src/objects/Skeleton.js
+// src/objects/Skeleton.js
 var _offsetMatrix = /* @__PURE__ */ new Matrix4();
 var _identityMatrix = /* @__PURE__ */ new Matrix4();
 var Skeleton = class _Skeleton {
@@ -14342,7 +14342,7 @@ var Skeleton = class _Skeleton {
   }
 };
 
-// ../../src/core/InstancedBufferAttribute.js
+// src/core/InstancedBufferAttribute.js
 var InstancedBufferAttribute = class extends BufferAttribute {
   /**
    * Constructs a new instanced buffer attribute.
@@ -14370,7 +14370,7 @@ var InstancedBufferAttribute = class extends BufferAttribute {
   }
 };
 
-// ../../src/objects/InstancedMesh.js
+// src/objects/InstancedMesh.js
 var _instanceLocalMatrix = /* @__PURE__ */ new Matrix4();
 var _instanceWorldMatrix = /* @__PURE__ */ new Matrix4();
 var _instanceIntersects = [];
@@ -14586,7 +14586,7 @@ var InstancedMesh = class extends Mesh {
   }
 };
 
-// ../../src/math/Frustum.js
+// src/math/Frustum.js
 var _sphere4 = /* @__PURE__ */ new Sphere();
 var _defaultSpriteCenter = /* @__PURE__ */ new Vector2(0.5, 0.5);
 var _vector7 = /* @__PURE__ */ new Vector3();
@@ -14777,7 +14777,7 @@ var Frustum = class {
   }
 };
 
-// ../../src/math/FrustumArray.js
+// src/math/FrustumArray.js
 var _projScreenMatrix = /* @__PURE__ */ new Matrix4();
 var FrustumArray = class _FrustumArray {
   /**
@@ -14918,7 +14918,7 @@ var FrustumArray = class _FrustumArray {
   }
 };
 
-// ../../src/objects/BatchedMesh.js
+// src/objects/BatchedMesh.js
 function ascIdSort(a, b) {
   return a - b;
 }
@@ -16029,7 +16029,7 @@ var BatchedMesh = class extends Mesh {
   }
 };
 
-// ../../src/materials/LineBasicMaterial.js
+// src/materials/LineBasicMaterial.js
 var LineBasicMaterial = class extends Material {
   /**
    * Constructs a new line basic material.
@@ -16064,7 +16064,7 @@ var LineBasicMaterial = class extends Material {
   }
 };
 
-// ../../src/objects/Line.js
+// src/objects/Line.js
 var _vStart = /* @__PURE__ */ new Vector3();
 var _vEnd = /* @__PURE__ */ new Vector3();
 var _inverseMatrix3 = /* @__PURE__ */ new Matrix4();
@@ -16242,7 +16242,7 @@ function checkIntersection2(object, raycaster, ray, thresholdSq, a, b, i) {
   };
 }
 
-// ../../src/objects/LineSegments.js
+// src/objects/LineSegments.js
 var _start = /* @__PURE__ */ new Vector3();
 var _end = /* @__PURE__ */ new Vector3();
 var LineSegments = class extends Line {
@@ -16276,7 +16276,7 @@ var LineSegments = class extends Line {
   }
 };
 
-// ../../src/objects/LineLoop.js
+// src/objects/LineLoop.js
 var LineLoop = class extends Line {
   /**
    * Constructs a new line loop.
@@ -16291,7 +16291,7 @@ var LineLoop = class extends Line {
   }
 };
 
-// ../../src/materials/PointsMaterial.js
+// src/materials/PointsMaterial.js
 var PointsMaterial = class extends Material {
   /**
    * Constructs a new points material.
@@ -16326,7 +16326,7 @@ var PointsMaterial = class extends Material {
   }
 };
 
-// ../../src/objects/Points.js
+// src/objects/Points.js
 var _inverseMatrix4 = /* @__PURE__ */ new Matrix4();
 var _ray4 = /* @__PURE__ */ new Ray();
 var _sphere7 = /* @__PURE__ */ new Sphere();
@@ -16456,7 +16456,7 @@ function testPoint(point, index, localThresholdSq, matrixWorld, raycaster, inter
   }
 }
 
-// ../../src/textures/VideoTexture.js
+// src/textures/VideoTexture.js
 var VideoTexture = class extends Texture {
   /**
    * Constructs a new video texture.
@@ -16510,7 +16510,7 @@ var VideoTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/VideoFrameTexture.js
+// src/textures/VideoFrameTexture.js
 var VideoFrameTexture = class extends VideoTexture {
   /**
    * Constructs a new video frame texture.
@@ -16549,7 +16549,7 @@ var VideoFrameTexture = class extends VideoTexture {
   }
 };
 
-// ../../src/textures/FramebufferTexture.js
+// src/textures/FramebufferTexture.js
 var FramebufferTexture = class extends Texture {
   /**
    * Constructs a new framebuffer texture.
@@ -16572,7 +16572,7 @@ var FramebufferTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/CompressedTexture.js
+// src/textures/CompressedTexture.js
 var CompressedTexture = class extends Texture {
   /**
    * Constructs a new compressed texture.
@@ -16601,7 +16601,7 @@ var CompressedTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/CompressedArrayTexture.js
+// src/textures/CompressedArrayTexture.js
 var CompressedArrayTexture = class extends CompressedTexture {
   /**
    * Constructs a new compressed array texture.
@@ -16652,7 +16652,7 @@ var CompressedArrayTexture = class extends CompressedTexture {
   }
 };
 
-// ../../src/textures/CompressedCubeTexture.js
+// src/textures/CompressedCubeTexture.js
 var CompressedCubeTexture = class extends CompressedTexture {
   /**
    * Constructs a new compressed texture.
@@ -16669,7 +16669,7 @@ var CompressedCubeTexture = class extends CompressedTexture {
   }
 };
 
-// ../../src/textures/CubeTexture.js
+// src/textures/CubeTexture.js
 var CubeTexture = class extends Texture {
   /**
    * Constructs a new cube texture.
@@ -16703,7 +16703,7 @@ var CubeTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/CanvasTexture.js
+// src/textures/CanvasTexture.js
 var CanvasTexture = class extends Texture {
   /**
    * Constructs a new texture.
@@ -16725,7 +16725,7 @@ var CanvasTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/HTMLTexture.js
+// src/textures/HTMLTexture.js
 var HTMLTexture = class extends Texture {
   /**
    * Constructs a new texture.
@@ -16762,7 +16762,7 @@ var HTMLTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/DepthTexture.js
+// src/textures/DepthTexture.js
 var DepthTexture = class extends Texture {
   /**
    * Constructs a new depth texture.
@@ -16803,7 +16803,7 @@ var DepthTexture = class extends Texture {
   }
 };
 
-// ../../src/textures/CubeDepthTexture.js
+// src/textures/CubeDepthTexture.js
 var CubeDepthTexture = class extends DepthTexture {
   /**
    * Constructs a new cube depth texture.
@@ -16839,7 +16839,7 @@ var CubeDepthTexture = class extends DepthTexture {
   }
 };
 
-// ../../src/textures/ExternalTexture.js
+// src/textures/ExternalTexture.js
 var ExternalTexture = class extends Texture {
   /**
    * Creates a new raw texture.
@@ -16858,7 +16858,7 @@ var ExternalTexture = class extends Texture {
   }
 };
 
-// ../../src/geometries/Geometries.js
+// src/geometries/Geometries.js
 var Geometries_exports = {};
 __export(Geometries_exports, {
   BoxGeometry: () => BoxGeometry,
@@ -16884,7 +16884,7 @@ __export(Geometries_exports, {
   WireframeGeometry: () => WireframeGeometry
 });
 
-// ../../src/geometries/BoxGeometry.js
+// src/geometries/BoxGeometry.js
 var BoxGeometry = class _BoxGeometry extends BufferGeometry {
   /**
    * Constructs a new box geometry.
@@ -16988,7 +16988,7 @@ var BoxGeometry = class _BoxGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/CapsuleGeometry.js
+// src/geometries/CapsuleGeometry.js
 var CapsuleGeometry = class _CapsuleGeometry extends BufferGeometry {
   /**
    * Constructs a new capsule geometry.
@@ -17110,7 +17110,7 @@ var CapsuleGeometry = class _CapsuleGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/CircleGeometry.js
+// src/geometries/CircleGeometry.js
 var CircleGeometry = class _CircleGeometry extends BufferGeometry {
   /**
    * Constructs a new circle geometry.
@@ -17175,7 +17175,7 @@ var CircleGeometry = class _CircleGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/CylinderGeometry.js
+// src/geometries/CylinderGeometry.js
 var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
   /**
    * Constructs a new cylinder geometry.
@@ -17327,7 +17327,7 @@ var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/ConeGeometry.js
+// src/geometries/ConeGeometry.js
 var ConeGeometry = class _ConeGeometry extends CylinderGeometry {
   /**
    * Constructs a new cone geometry.
@@ -17366,7 +17366,7 @@ var ConeGeometry = class _ConeGeometry extends CylinderGeometry {
   }
 };
 
-// ../../src/geometries/PolyhedronGeometry.js
+// src/geometries/PolyhedronGeometry.js
 var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
   /**
    * Constructs a new polyhedron geometry.
@@ -17542,7 +17542,7 @@ var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/DodecahedronGeometry.js
+// src/geometries/DodecahedronGeometry.js
 var DodecahedronGeometry = class _DodecahedronGeometry extends PolyhedronGeometry {
   /**
    * Constructs a new dodecahedron geometry.
@@ -17748,7 +17748,7 @@ var DodecahedronGeometry = class _DodecahedronGeometry extends PolyhedronGeometr
   }
 };
 
-// ../../src/geometries/EdgesGeometry.js
+// src/geometries/EdgesGeometry.js
 var _v03 = /* @__PURE__ */ new Vector3();
 var _v17 = /* @__PURE__ */ new Vector3();
 var _normal = /* @__PURE__ */ new Vector3();
@@ -17844,7 +17844,7 @@ var EdgesGeometry = class extends BufferGeometry {
   }
 };
 
-// ../../src/extras/curves/Curves.js
+// src/extras/curves/Curves.js
 var Curves_exports = {};
 __export(Curves_exports, {
   ArcCurve: () => ArcCurve,
@@ -17859,7 +17859,7 @@ __export(Curves_exports, {
   SplineCurve: () => SplineCurve
 });
 
-// ../../src/extras/core/Curve.js
+// src/extras/core/Curve.js
 var Curve = class {
   /**
    * Constructs a new curve.
@@ -18162,7 +18162,7 @@ var Curve = class {
   }
 };
 
-// ../../src/extras/curves/EllipseCurve.js
+// src/extras/curves/EllipseCurve.js
 var EllipseCurve = class extends Curve {
   /**
    * Constructs a new ellipse curve.
@@ -18268,7 +18268,7 @@ var EllipseCurve = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/ArcCurve.js
+// src/extras/curves/ArcCurve.js
 var ArcCurve = class extends EllipseCurve {
   /**
    * Constructs a new arc curve.
@@ -18287,7 +18287,7 @@ var ArcCurve = class extends EllipseCurve {
   }
 };
 
-// ../../src/extras/curves/CatmullRomCurve3.js
+// src/extras/curves/CatmullRomCurve3.js
 function CubicPoly() {
   let c0 = 0, c1 = 0, c2 = 0, c3 = 0;
   function init(x0, x1, t0, t1) {
@@ -18433,7 +18433,7 @@ var CatmullRomCurve3 = class extends Curve {
   }
 };
 
-// ../../src/extras/core/Interpolations.js
+// src/extras/core/Interpolations.js
 function CatmullRom(t, p0, p1, p2, p3) {
   const v0 = (p2 - p0) * 0.5;
   const v1 = (p3 - p1) * 0.5;
@@ -18472,7 +18472,7 @@ function CubicBezier(t, p0, p1, p2, p3) {
   return CubicBezierP0(t, p0) + CubicBezierP1(t, p1) + CubicBezierP2(t, p2) + CubicBezierP3(t, p3);
 }
 
-// ../../src/extras/curves/CubicBezierCurve.js
+// src/extras/curves/CubicBezierCurve.js
 var CubicBezierCurve = class extends Curve {
   /**
    * Constructs a new Cubic Bezier curve.
@@ -18533,7 +18533,7 @@ var CubicBezierCurve = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/CubicBezierCurve3.js
+// src/extras/curves/CubicBezierCurve3.js
 var CubicBezierCurve3 = class extends Curve {
   /**
    * Constructs a new Cubic Bezier curve.
@@ -18595,7 +18595,7 @@ var CubicBezierCurve3 = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/LineCurve.js
+// src/extras/curves/LineCurve.js
 var LineCurve = class extends Curve {
   /**
    * Constructs a new line curve.
@@ -18657,7 +18657,7 @@ var LineCurve = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/LineCurve3.js
+// src/extras/curves/LineCurve3.js
 var LineCurve3 = class extends Curve {
   /**
    * Constructs a new line curve.
@@ -18719,7 +18719,7 @@ var LineCurve3 = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/QuadraticBezierCurve.js
+// src/extras/curves/QuadraticBezierCurve.js
 var QuadraticBezierCurve = class extends Curve {
   /**
    * Constructs a new Quadratic Bezier curve.
@@ -18775,7 +18775,7 @@ var QuadraticBezierCurve = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/QuadraticBezierCurve3.js
+// src/extras/curves/QuadraticBezierCurve3.js
 var QuadraticBezierCurve3 = class extends Curve {
   /**
    * Constructs a new Quadratic Bezier curve.
@@ -18832,7 +18832,7 @@ var QuadraticBezierCurve3 = class extends Curve {
   }
 };
 
-// ../../src/extras/curves/SplineCurve.js
+// src/extras/curves/SplineCurve.js
 var SplineCurve = class extends Curve {
   /**
    * Constructs a new 2D spline curve.
@@ -18897,7 +18897,7 @@ var SplineCurve = class extends Curve {
   }
 };
 
-// ../../src/extras/core/CurvePath.js
+// src/extras/core/CurvePath.js
 var CurvePath = class extends Curve {
   /**
    * Constructs a new curve path.
@@ -19063,7 +19063,7 @@ var CurvePath = class extends Curve {
   }
 };
 
-// ../../src/extras/core/Path.js
+// src/extras/core/Path.js
 var Path = class extends CurvePath {
   /**
    * Constructs a new path.
@@ -19277,7 +19277,7 @@ var Path = class extends CurvePath {
   }
 };
 
-// ../../src/extras/core/Shape.js
+// src/extras/core/Shape.js
 var Shape = class extends Path {
   /**
    * Constructs a new shape.
@@ -19349,7 +19349,7 @@ var Shape = class extends Path {
   }
 };
 
-// ../../src/extras/lib/earcut.js
+// src/extras/lib/earcut.js
 function earcut(data, holeIndices, dim = 2) {
   const hasHoles = holeIndices && holeIndices.length;
   const outerLen = hasHoles ? holeIndices[0] * dim : data.length;
@@ -19770,7 +19770,7 @@ function signedArea(data, start, end, dim) {
   return sum;
 }
 
-// ../../src/extras/Earcut.js
+// src/extras/Earcut.js
 var Earcut = class {
   /**
    * Triangulates the given shape definition by returning an array of triangles.
@@ -19786,7 +19786,7 @@ var Earcut = class {
   }
 };
 
-// ../../src/extras/ShapeUtils.js
+// src/extras/ShapeUtils.js
 var ShapeUtils = class _ShapeUtils {
   /**
    * Calculate the signed area of a ( 2D ) contour polygon. The result is
@@ -19852,7 +19852,7 @@ function addContour(vertices, contour) {
   }
 }
 
-// ../../src/geometries/ExtrudeGeometry.js
+// src/geometries/ExtrudeGeometry.js
 var ExtrudeGeometry = class _ExtrudeGeometry extends BufferGeometry {
   /**
    * Constructs a new extrude geometry.
@@ -20293,7 +20293,7 @@ function toJSON(shapes, options, data) {
   return data;
 }
 
-// ../../src/geometries/IcosahedronGeometry.js
+// src/geometries/IcosahedronGeometry.js
 var IcosahedronGeometry = class _IcosahedronGeometry extends PolyhedronGeometry {
   /**
    * Constructs a new icosahedron geometry.
@@ -20422,7 +20422,7 @@ var IcosahedronGeometry = class _IcosahedronGeometry extends PolyhedronGeometry 
   }
 };
 
-// ../../src/geometries/LatheGeometry.js
+// src/geometries/LatheGeometry.js
 var LatheGeometry = class _LatheGeometry extends BufferGeometry {
   /**
    * Constructs a new lathe geometry.
@@ -20540,7 +20540,7 @@ var LatheGeometry = class _LatheGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/OctahedronGeometry.js
+// src/geometries/OctahedronGeometry.js
 var OctahedronGeometry = class _OctahedronGeometry extends PolyhedronGeometry {
   /**
    * Constructs a new octahedron geometry.
@@ -20614,7 +20614,7 @@ var OctahedronGeometry = class _OctahedronGeometry extends PolyhedronGeometry {
   }
 };
 
-// ../../src/geometries/PlaneGeometry.js
+// src/geometries/PlaneGeometry.js
 var PlaneGeometry = class _PlaneGeometry extends BufferGeometry {
   /**
    * Constructs a new plane geometry.
@@ -20687,7 +20687,7 @@ var PlaneGeometry = class _PlaneGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/RingGeometry.js
+// src/geometries/RingGeometry.js
 var RingGeometry = class _RingGeometry extends BufferGeometry {
   /**
    * Constructs a new ring geometry.
@@ -20767,7 +20767,7 @@ var RingGeometry = class _RingGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/ShapeGeometry.js
+// src/geometries/ShapeGeometry.js
 var ShapeGeometry = class _ShapeGeometry extends BufferGeometry {
   /**
    * Constructs a new shape geometry.
@@ -20879,7 +20879,7 @@ function toJSON2(shapes, data) {
   return data;
 }
 
-// ../../src/geometries/SphereGeometry.js
+// src/geometries/SphereGeometry.js
 var SphereGeometry = class _SphereGeometry extends BufferGeometry {
   /**
    * Constructs a new sphere geometry.
@@ -20973,7 +20973,7 @@ var SphereGeometry = class _SphereGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/TetrahedronGeometry.js
+// src/geometries/TetrahedronGeometry.js
 var TetrahedronGeometry = class _TetrahedronGeometry extends PolyhedronGeometry {
   /**
    * Constructs a new tetrahedron geometry.
@@ -21029,7 +21029,7 @@ var TetrahedronGeometry = class _TetrahedronGeometry extends PolyhedronGeometry 
   }
 };
 
-// ../../src/geometries/TorusGeometry.js
+// src/geometries/TorusGeometry.js
 var TorusGeometry = class _TorusGeometry extends BufferGeometry {
   /**
    * Constructs a new torus geometry.
@@ -21112,7 +21112,7 @@ var TorusGeometry = class _TorusGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/TorusKnotGeometry.js
+// src/geometries/TorusKnotGeometry.js
 var TorusKnotGeometry = class _TorusKnotGeometry extends BufferGeometry {
   /**
    * Constructs a new torus knot geometry.
@@ -21213,7 +21213,7 @@ var TorusKnotGeometry = class _TorusKnotGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/TubeGeometry.js
+// src/geometries/TubeGeometry.js
 var TubeGeometry = class _TubeGeometry extends BufferGeometry {
   /**
    * Constructs a new tube geometry.
@@ -21331,7 +21331,7 @@ var TubeGeometry = class _TubeGeometry extends BufferGeometry {
   }
 };
 
-// ../../src/geometries/WireframeGeometry.js
+// src/geometries/WireframeGeometry.js
 var WireframeGeometry = class extends BufferGeometry {
   /**
    * Constructs a new wireframe geometry.
@@ -21409,7 +21409,7 @@ function isUniqueEdge(start, end, edges) {
   }
 }
 
-// ../../src/materials/ShadowMaterial.js
+// src/materials/ShadowMaterial.js
 var ShadowMaterial = class extends Material {
   /**
    * Constructs a new shadow material.
@@ -21437,7 +21437,7 @@ var ShadowMaterial = class extends Material {
   }
 };
 
-// ../../src/renderers/shaders/UniformsUtils.js
+// src/renderers/shaders/UniformsUtils.js
 function cloneUniforms(src) {
   const dst = {};
   for (const u in src) {
@@ -21479,7 +21479,7 @@ function cloneUniformsGroups(src) {
   return dst;
 }
 
-// ../../src/renderers/shaders/ShaderChunk/default_vertex.glsl.js
+// src/renderers/shaders/ShaderChunk/default_vertex.glsl.js
 var default_vertex_glsl_default = (
   /* glsl */
   `
@@ -21489,7 +21489,7 @@ void main() {
 `
 );
 
-// ../../src/renderers/shaders/ShaderChunk/default_fragment.glsl.js
+// src/renderers/shaders/ShaderChunk/default_fragment.glsl.js
 var default_fragment_glsl_default = (
   /* glsl */
   `
@@ -21499,7 +21499,7 @@ void main() {
 `
 );
 
-// ../../src/materials/ShaderMaterial.js
+// src/materials/ShaderMaterial.js
 var ShaderMaterial = class extends Material {
   /**
    * Constructs a new shader material.
@@ -21679,7 +21679,7 @@ var ShaderMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/RawShaderMaterial.js
+// src/materials/RawShaderMaterial.js
 var RawShaderMaterial = class extends ShaderMaterial {
   /**
    * Constructs a new raw shader material.
@@ -21697,7 +21697,7 @@ var RawShaderMaterial = class extends ShaderMaterial {
   }
 };
 
-// ../../src/materials/MeshStandardMaterial.js
+// src/materials/MeshStandardMaterial.js
 var MeshStandardMaterial = class extends Material {
   /**
    * Constructs a new mesh standard material.
@@ -21784,7 +21784,7 @@ var MeshStandardMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshPhysicalMaterial.js
+// src/materials/MeshPhysicalMaterial.js
 var MeshPhysicalMaterial = class extends MeshStandardMaterial {
   /**
    * Constructs a new mesh physical material.
@@ -22047,7 +22047,7 @@ var MeshPhysicalMaterial = class extends MeshStandardMaterial {
   }
 };
 
-// ../../src/materials/MeshPhongMaterial.js
+// src/materials/MeshPhongMaterial.js
 var MeshPhongMaterial = class extends Material {
   /**
    * Constructs a new mesh phong material.
@@ -22136,7 +22136,7 @@ var MeshPhongMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshToonMaterial.js
+// src/materials/MeshToonMaterial.js
 var MeshToonMaterial = class extends Material {
   /**
    * Constructs a new mesh toon material.
@@ -22208,7 +22208,7 @@ var MeshToonMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshNormalMaterial.js
+// src/materials/MeshNormalMaterial.js
 var MeshNormalMaterial = class extends Material {
   /**
    * Constructs a new mesh normal material.
@@ -22253,7 +22253,7 @@ var MeshNormalMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshLambertMaterial.js
+// src/materials/MeshLambertMaterial.js
 var MeshLambertMaterial = class extends Material {
   /**
    * Constructs a new mesh lambert material.
@@ -22338,7 +22338,7 @@ var MeshLambertMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshDepthMaterial.js
+// src/materials/MeshDepthMaterial.js
 var MeshDepthMaterial = class extends Material {
   /**
    * Constructs a new mesh depth material.
@@ -22377,7 +22377,7 @@ var MeshDepthMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshDistanceMaterial.js
+// src/materials/MeshDistanceMaterial.js
 var MeshDistanceMaterial = class extends Material {
   /**
    * Constructs a new mesh distance material.
@@ -22410,7 +22410,7 @@ var MeshDistanceMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/MeshMatcapMaterial.js
+// src/materials/MeshMatcapMaterial.js
 var MeshMatcapMaterial = class extends Material {
   /**
    * Constructs a new mesh matcap material.
@@ -22467,7 +22467,7 @@ var MeshMatcapMaterial = class extends Material {
   }
 };
 
-// ../../src/materials/LineDashedMaterial.js
+// src/materials/LineDashedMaterial.js
 var LineDashedMaterial = class extends LineBasicMaterial {
   /**
    * Constructs a new line dashed material.
@@ -22496,7 +22496,7 @@ var LineDashedMaterial = class extends LineBasicMaterial {
   }
 };
 
-// ../../src/animation/AnimationUtils.js
+// src/animation/AnimationUtils.js
 function convertArray(array, type) {
   if (!array || array.constructor === type) return array;
   if (typeof type.BYTES_PER_ELEMENT === "number") {
@@ -22762,7 +22762,7 @@ var AnimationUtils = class {
   }
 };
 
-// ../../src/math/Interpolant.js
+// src/math/Interpolant.js
 var Interpolant = class {
   /**
    * Constructs a new interpolant.
@@ -22907,7 +22907,7 @@ var Interpolant = class {
   }
 };
 
-// ../../src/math/interpolants/CubicInterpolant.js
+// src/math/interpolants/CubicInterpolant.js
 var CubicInterpolant = class extends Interpolant {
   /**
    * Constructs a new cubic interpolant.
@@ -22980,7 +22980,7 @@ var CubicInterpolant = class extends Interpolant {
   }
 };
 
-// ../../src/math/interpolants/LinearInterpolant.js
+// src/math/interpolants/LinearInterpolant.js
 var LinearInterpolant = class extends Interpolant {
   /**
    * Constructs a new linear interpolant.
@@ -23002,7 +23002,7 @@ var LinearInterpolant = class extends Interpolant {
   }
 };
 
-// ../../src/math/interpolants/DiscreteInterpolant.js
+// src/math/interpolants/DiscreteInterpolant.js
 var DiscreteInterpolant = class extends Interpolant {
   /**
    * Constructs a new discrete interpolant.
@@ -23020,7 +23020,7 @@ var DiscreteInterpolant = class extends Interpolant {
   }
 };
 
-// ../../src/math/interpolants/BezierInterpolant.js
+// src/math/interpolants/BezierInterpolant.js
 var BezierInterpolant = class extends Interpolant {
   interpolate_(i1, t0, t, t1) {
     const result = this.resultBuffer;
@@ -23075,7 +23075,7 @@ function solveBezierParameter(x, x0, x1, x2, x3) {
   return s;
 }
 
-// ../../src/animation/KeyframeTrack.js
+// src/animation/KeyframeTrack.js
 var KeyframeTrack = class {
   /**
    * Constructs a new keyframe track.
@@ -23442,7 +23442,7 @@ KeyframeTrack.prototype.TimeBufferType = Float32Array;
 KeyframeTrack.prototype.ValueBufferType = Float32Array;
 KeyframeTrack.prototype.DefaultInterpolation = InterpolateLinear;
 
-// ../../src/animation/tracks/BooleanKeyframeTrack.js
+// src/animation/tracks/BooleanKeyframeTrack.js
 var BooleanKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new boolean keyframe track.
@@ -23464,7 +23464,7 @@ BooleanKeyframeTrack.prototype.DefaultInterpolation = InterpolateDiscrete;
 BooleanKeyframeTrack.prototype.InterpolantFactoryMethodLinear = void 0;
 BooleanKeyframeTrack.prototype.InterpolantFactoryMethodSmooth = void 0;
 
-// ../../src/animation/tracks/ColorKeyframeTrack.js
+// src/animation/tracks/ColorKeyframeTrack.js
 var ColorKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new color keyframe track.
@@ -23480,7 +23480,7 @@ var ColorKeyframeTrack = class extends KeyframeTrack {
 };
 ColorKeyframeTrack.prototype.ValueTypeName = "color";
 
-// ../../src/animation/tracks/NumberKeyframeTrack.js
+// src/animation/tracks/NumberKeyframeTrack.js
 var NumberKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new number keyframe track.
@@ -23496,7 +23496,7 @@ var NumberKeyframeTrack = class extends KeyframeTrack {
 };
 NumberKeyframeTrack.prototype.ValueTypeName = "number";
 
-// ../../src/math/interpolants/QuaternionLinearInterpolant.js
+// src/math/interpolants/QuaternionLinearInterpolant.js
 var QuaternionLinearInterpolant = class extends Interpolant {
   /**
    * Constructs a new SLERP interpolant.
@@ -23519,7 +23519,7 @@ var QuaternionLinearInterpolant = class extends Interpolant {
   }
 };
 
-// ../../src/animation/tracks/QuaternionKeyframeTrack.js
+// src/animation/tracks/QuaternionKeyframeTrack.js
 var QuaternionKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new Quaternion keyframe track.
@@ -23546,7 +23546,7 @@ var QuaternionKeyframeTrack = class extends KeyframeTrack {
 QuaternionKeyframeTrack.prototype.ValueTypeName = "quaternion";
 QuaternionKeyframeTrack.prototype.InterpolantFactoryMethodSmooth = void 0;
 
-// ../../src/animation/tracks/StringKeyframeTrack.js
+// src/animation/tracks/StringKeyframeTrack.js
 var StringKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new string keyframe track.
@@ -23568,7 +23568,7 @@ StringKeyframeTrack.prototype.DefaultInterpolation = InterpolateDiscrete;
 StringKeyframeTrack.prototype.InterpolantFactoryMethodLinear = void 0;
 StringKeyframeTrack.prototype.InterpolantFactoryMethodSmooth = void 0;
 
-// ../../src/animation/tracks/VectorKeyframeTrack.js
+// src/animation/tracks/VectorKeyframeTrack.js
 var VectorKeyframeTrack = class extends KeyframeTrack {
   /**
    * Constructs a new vector keyframe track.
@@ -23584,7 +23584,7 @@ var VectorKeyframeTrack = class extends KeyframeTrack {
 };
 VectorKeyframeTrack.prototype.ValueTypeName = "vector";
 
-// ../../src/animation/AnimationClip.js
+// src/animation/AnimationClip.js
 var AnimationClip = class {
   /**
    * Constructs a new animation clip.
@@ -23875,7 +23875,7 @@ function parseKeyframeTrack(json) {
   return track;
 }
 
-// ../../src/loaders/Cache.js
+// src/loaders/Cache.js
 var Cache = {
   /**
    * Whether caching is enabled or not.
@@ -23945,7 +23945,7 @@ function isBlobURL(key) {
   }
 }
 
-// ../../src/loaders/LoadingManager.js
+// src/loaders/LoadingManager.js
 var LoadingManager = class {
   /**
    * Constructs a new loading manager.
@@ -24047,7 +24047,7 @@ var LoadingManager = class {
 };
 var DefaultLoadingManager = /* @__PURE__ */ new LoadingManager();
 
-// ../../src/loaders/Loader.js
+// src/loaders/Loader.js
 var Loader = class {
   /**
    * Constructs a new loader.
@@ -24194,7 +24194,7 @@ var Loader = class {
 };
 Loader.DEFAULT_MATERIAL_NAME = "__DEFAULT";
 
-// ../../src/loaders/FileLoader.js
+// src/loaders/FileLoader.js
 var loading = {};
 var HttpError = class extends Error {
   constructor(message, response) {
@@ -24380,7 +24380,7 @@ var FileLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/AnimationLoader.js
+// src/loaders/AnimationLoader.js
 var AnimationLoader = class extends Loader {
   /**
    * Constructs a new animation loader.
@@ -24436,7 +24436,7 @@ var AnimationLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/CompressedTextureLoader.js
+// src/loaders/CompressedTextureLoader.js
 var CompressedTextureLoader = class extends Loader {
   /**
    * Constructs a new compressed texture loader.
@@ -24526,7 +24526,7 @@ var CompressedTextureLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/ImageLoader.js
+// src/loaders/ImageLoader.js
 var _loading = /* @__PURE__ */ new WeakMap();
 var ImageLoader = class extends Loader {
   /**
@@ -24613,7 +24613,7 @@ var ImageLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/CubeTextureLoader.js
+// src/loaders/CubeTextureLoader.js
 var CubeTextureLoader = class extends Loader {
   /**
    * Constructs a new cube texture loader.
@@ -24663,7 +24663,7 @@ var CubeTextureLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/DataTextureLoader.js
+// src/loaders/DataTextureLoader.js
 var DataTextureLoader = class extends Loader {
   /**
    * Constructs a new data texture loader.
@@ -24771,7 +24771,7 @@ var DataTextureLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/TextureLoader.js
+// src/loaders/TextureLoader.js
 var TextureLoader = class extends Loader {
   /**
    * Constructs a new texture loader.
@@ -24811,7 +24811,7 @@ var TextureLoader = class extends Loader {
   }
 };
 
-// ../../src/lights/Light.js
+// src/lights/Light.js
 var Light = class extends Object3D {
   /**
    * Registers the node class that `WebGPURenderer` uses to shade lights of this type.
@@ -24848,7 +24848,7 @@ var Light = class extends Object3D {
   }
 };
 
-// ../../src/lights/HemisphereLight.js
+// src/lights/HemisphereLight.js
 var HemisphereLight = class extends Light {
   /**
    * Constructs a new hemisphere light.
@@ -24877,7 +24877,7 @@ var HemisphereLight = class extends Light {
   }
 };
 
-// ../../src/lights/LightShadow.js
+// src/lights/LightShadow.js
 var _projScreenMatrix2 = /* @__PURE__ */ new Matrix4();
 var _lightPositionWorld = /* @__PURE__ */ new Vector3();
 var _lookTarget = /* @__PURE__ */ new Vector3();
@@ -25089,7 +25089,7 @@ var LightShadow = class {
   }
 };
 
-// ../../src/cameras/Camera.js
+// src/cameras/Camera.js
 var _position3 = /* @__PURE__ */ new Vector3();
 var _quaternion4 = /* @__PURE__ */ new Quaternion();
 var _scale2 = /* @__PURE__ */ new Vector3();
@@ -25160,7 +25160,7 @@ var Camera = class extends Object3D {
   }
 };
 
-// ../../src/cameras/PerspectiveCamera.js
+// src/cameras/PerspectiveCamera.js
 var _v32 = /* @__PURE__ */ new Vector3();
 var _minTarget = /* @__PURE__ */ new Vector2();
 var _maxTarget = /* @__PURE__ */ new Vector2();
@@ -25389,7 +25389,7 @@ var PerspectiveCamera = class extends Camera {
   }
 };
 
-// ../../src/lights/SpotLightShadow.js
+// src/lights/SpotLightShadow.js
 var SpotLightShadow = class extends LightShadow {
   /**
    * Constructs a new spot light shadow.
@@ -25433,7 +25433,7 @@ var SpotLightShadow = class extends LightShadow {
   }
 };
 
-// ../../src/lights/SpotLight.js
+// src/lights/SpotLight.js
 var SpotLight = class extends Light {
   /**
    * Constructs a new spot light.
@@ -25499,7 +25499,7 @@ var SpotLight = class extends Light {
   }
 };
 
-// ../../src/lights/PointLightShadow.js
+// src/lights/PointLightShadow.js
 var PointLightShadow = class extends LightShadow {
   /**
    * Constructs a new point light shadow.
@@ -25510,7 +25510,7 @@ var PointLightShadow = class extends LightShadow {
   }
 };
 
-// ../../src/lights/PointLight.js
+// src/lights/PointLight.js
 var PointLight = class extends Light {
   /**
    * Constructs a new point light.
@@ -25560,7 +25560,7 @@ var PointLight = class extends Light {
   }
 };
 
-// ../../src/cameras/OrthographicCamera.js
+// src/cameras/OrthographicCamera.js
 var OrthographicCamera = class extends Camera {
   /**
    * Constructs a new orthographic camera.
@@ -25678,7 +25678,7 @@ var OrthographicCamera = class extends Camera {
   }
 };
 
-// ../../src/lights/DirectionalLightShadow.js
+// src/lights/DirectionalLightShadow.js
 var DirectionalLightShadow = class extends LightShadow {
   /**
    * Constructs a new directional light shadow.
@@ -25689,7 +25689,7 @@ var DirectionalLightShadow = class extends LightShadow {
   }
 };
 
-// ../../src/lights/DirectionalLight.js
+// src/lights/DirectionalLight.js
 var DirectionalLight = class extends Light {
   /**
    * Constructs a new directional light.
@@ -25724,7 +25724,7 @@ var DirectionalLight = class extends Light {
   }
 };
 
-// ../../src/lights/AmbientLight.js
+// src/lights/AmbientLight.js
 var AmbientLight = class extends Light {
   /**
    * Constructs a new ambient light.
@@ -25739,7 +25739,7 @@ var AmbientLight = class extends Light {
   }
 };
 
-// ../../src/lights/RectAreaLight.js
+// src/lights/RectAreaLight.js
 var RectAreaLight = class extends Light {
   /**
    * Constructs a new area light.
@@ -25782,7 +25782,7 @@ var RectAreaLight = class extends Light {
   }
 };
 
-// ../../src/math/SphericalHarmonics3.js
+// src/math/SphericalHarmonics3.js
 var SphericalHarmonics3 = class {
   /**
    * Constructs a new spherical harmonics.
@@ -25993,7 +25993,7 @@ var SphericalHarmonics3 = class {
   }
 };
 
-// ../../src/lights/LightProbe.js
+// src/lights/LightProbe.js
 var LightProbe = class extends Light {
   /**
    * Constructs a new light probe.
@@ -26021,7 +26021,7 @@ var LightProbe = class extends Light {
   }
 };
 
-// ../../src/loaders/MaterialLoader.js
+// src/loaders/MaterialLoader.js
 var _customMaterials = {};
 var MaterialLoader = class _MaterialLoader extends Loader {
   /**
@@ -26145,7 +26145,7 @@ var MaterialLoader = class _MaterialLoader extends Loader {
   }
 };
 
-// ../../src/loaders/LoaderUtils.js
+// src/loaders/LoaderUtils.js
 var LoaderUtils = class {
   /**
    * Extracts the base URL from the given URL.
@@ -26179,7 +26179,7 @@ var LoaderUtils = class {
   }
 };
 
-// ../../src/core/InstancedBufferGeometry.js
+// src/core/InstancedBufferGeometry.js
 var InstancedBufferGeometry = class extends BufferGeometry {
   /**
    * Constructs a new instanced buffer geometry.
@@ -26203,7 +26203,7 @@ var InstancedBufferGeometry = class extends BufferGeometry {
   }
 };
 
-// ../../src/core/InstancedInterleavedBuffer.js
+// src/core/InstancedInterleavedBuffer.js
 var InstancedInterleavedBuffer = class extends InterleavedBuffer {
   /**
    * Constructs a new instanced interleaved buffer.
@@ -26235,7 +26235,7 @@ var InstancedInterleavedBuffer = class extends InterleavedBuffer {
   }
 };
 
-// ../../src/loaders/BufferGeometryLoader.js
+// src/loaders/BufferGeometryLoader.js
 var BufferGeometryLoader = class extends Loader {
   /**
    * Constructs a new geometry loader.
@@ -26381,7 +26381,7 @@ var BufferGeometryLoader = class extends Loader {
   }
 };
 
-// ../../src/loaders/ObjectLoader.js
+// src/loaders/ObjectLoader.js
 var _customGeometries = {};
 var ObjectLoader = class extends Loader {
   /**
@@ -27092,7 +27092,7 @@ var TEXTURE_FILTER = {
   LinearMipmapLinearFilter
 };
 
-// ../../src/loaders/ImageBitmapLoader.js
+// src/loaders/ImageBitmapLoader.js
 var _errorMap = /* @__PURE__ */ new WeakMap();
 var ImageBitmapLoader = class extends Loader {
   /**
@@ -27200,7 +27200,7 @@ var ImageBitmapLoader = class extends Loader {
   }
 };
 
-// ../../src/audio/AudioContext.js
+// src/audio/AudioContext.js
 var _context;
 var AudioContext = class {
   /**
@@ -27224,7 +27224,7 @@ var AudioContext = class {
   }
 };
 
-// ../../src/loaders/AudioLoader.js
+// src/loaders/AudioLoader.js
 var AudioLoader = class extends Loader {
   /**
    * Constructs a new audio loader.
@@ -27280,7 +27280,7 @@ var AudioLoader = class extends Loader {
   }
 };
 
-// ../../src/cameras/StereoCamera.js
+// src/cameras/StereoCamera.js
 var _eyeRight = /* @__PURE__ */ new Matrix4();
 var _eyeLeft = /* @__PURE__ */ new Matrix4();
 var _projectionMatrix = /* @__PURE__ */ new Matrix4();
@@ -27349,7 +27349,7 @@ var StereoCamera = class {
   }
 };
 
-// ../../src/cameras/CubeCamera.js
+// src/cameras/CubeCamera.js
 var fov = -90;
 var aspect = 1;
 var CubeCamera = class extends Object3D {
@@ -27480,7 +27480,7 @@ var CubeCamera = class extends Object3D {
   }
 };
 
-// ../../src/cameras/ArrayCamera.js
+// src/cameras/ArrayCamera.js
 var ArrayCamera = class extends PerspectiveCamera {
   /**
    * Constructs a new array camera.
@@ -27496,7 +27496,7 @@ var ArrayCamera = class extends PerspectiveCamera {
   }
 };
 
-// ../../src/core/Timer.js
+// src/core/Timer.js
 var Timer = class {
   /**
    * Constructs a new timer.
@@ -27612,7 +27612,7 @@ function handleVisibilityChange() {
   if (this._document.hidden === false) this.reset();
 }
 
-// ../../src/audio/AudioListener.js
+// src/audio/AudioListener.js
 var _position4 = /* @__PURE__ */ new Vector3();
 var _quaternion5 = /* @__PURE__ */ new Quaternion();
 var _scale3 = /* @__PURE__ */ new Vector3();
@@ -27727,7 +27727,7 @@ var AudioListener = class extends Object3D {
   }
 };
 
-// ../../src/audio/Audio.js
+// src/audio/Audio.js
 var Audio = class extends Object3D {
   /**
    * Constructs a new audio.
@@ -28140,7 +28140,7 @@ var Audio = class extends Object3D {
   }
 };
 
-// ../../src/audio/PositionalAudio.js
+// src/audio/PositionalAudio.js
 var _position5 = /* @__PURE__ */ new Vector3();
 var _quaternion6 = /* @__PURE__ */ new Quaternion();
 var _scale4 = /* @__PURE__ */ new Vector3();
@@ -28287,7 +28287,7 @@ var PositionalAudio = class extends Audio {
   }
 };
 
-// ../../src/audio/AudioAnalyser.js
+// src/audio/AudioAnalyser.js
 var AudioAnalyser = class {
   /**
    * Constructs a new audio analyzer.
@@ -28331,7 +28331,7 @@ var AudioAnalyser = class {
   }
 };
 
-// ../../src/animation/PropertyMixer.js
+// src/animation/PropertyMixer.js
 var PropertyMixer = class {
   /**
    * Constructs a new property mixer.
@@ -28509,7 +28509,7 @@ var PropertyMixer = class {
   }
 };
 
-// ../../src/animation/PropertyBinding.js
+// src/animation/PropertyBinding.js
 var _RESERVED_CHARS_RE = "\\[\\]\\.:\\/";
 var _reservedRe = new RegExp("[" + _RESERVED_CHARS_RE + "]", "g");
 var _wordChar = "[^" + _RESERVED_CHARS_RE + "]";
@@ -28936,7 +28936,7 @@ PropertyBinding.prototype.SetterByBindingTypeAndVersioning = [
   ]
 ];
 
-// ../../src/animation/AnimationObjectGroup.js
+// src/animation/AnimationObjectGroup.js
 var AnimationObjectGroup = class {
   /**
    * Constructs a new animation group.
@@ -29116,7 +29116,7 @@ var AnimationObjectGroup = class {
   }
 };
 
-// ../../src/animation/AnimationAction.js
+// src/animation/AnimationAction.js
 var AnimationAction = class {
   /**
    * Constructs a new animation action.
@@ -29635,7 +29635,7 @@ var AnimationAction = class {
   }
 };
 
-// ../../src/animation/AnimationMixer.js
+// src/animation/AnimationMixer.js
 var _controlInterpolantsResultBuffer = new Float32Array(1);
 var AnimationMixer = class extends EventDispatcher {
   /**
@@ -30064,7 +30064,7 @@ var AnimationMixer = class extends EventDispatcher {
   }
 };
 
-// ../../src/core/RenderTarget3D.js
+// src/core/RenderTarget3D.js
 var RenderTarget3D = class extends RenderTarget {
   /**
    * Constructs a new 3D render target.
@@ -30088,7 +30088,7 @@ var RenderTarget3D = class extends RenderTarget {
   }
 };
 
-// ../../src/core/Uniform.js
+// src/core/Uniform.js
 var Uniform = class _Uniform {
   /**
    * Constructs a new uniform.
@@ -30109,7 +30109,7 @@ var Uniform = class _Uniform {
   }
 };
 
-// ../../src/core/UniformsGroup.js
+// src/core/UniformsGroup.js
 var _id3 = 0;
 var UniformsGroup = class extends EventDispatcher {
   /**
@@ -30204,7 +30204,7 @@ var UniformsGroup = class extends EventDispatcher {
   }
 };
 
-// ../../src/core/GLBufferAttribute.js
+// src/core/GLBufferAttribute.js
 var GLBufferAttribute = class {
   /**
    * Constructs a new GL buffer attribute.
@@ -30282,7 +30282,7 @@ var GLBufferAttribute = class {
   }
 };
 
-// ../../src/core/Raycaster.js
+// src/core/Raycaster.js
 var _matrix3 = /* @__PURE__ */ new Matrix4();
 var Raycaster = class {
   /**
@@ -30433,7 +30433,7 @@ function intersect(object, raycaster, intersects2, recursive) {
   }
 }
 
-// ../../src/core/Clock.js
+// src/core/Clock.js
 var Clock = class {
   /**
    * Constructs a new clock.
@@ -30498,7 +30498,7 @@ var Clock = class {
   }
 };
 
-// ../../src/math/Spherical.js
+// src/math/Spherical.js
 var Spherical = class {
   /**
    * Constructs a new spherical.
@@ -30588,7 +30588,7 @@ var Spherical = class {
   }
 };
 
-// ../../src/math/Cylindrical.js
+// src/math/Cylindrical.js
 var Cylindrical = class {
   /**
    * Constructs a new cylindrical.
@@ -30662,7 +30662,7 @@ var Cylindrical = class {
   }
 };
 
-// ../../src/math/Matrix2.js
+// src/math/Matrix2.js
 var _Matrix2 = class _Matrix2 {
   /**
    * Constructs a new 2x2 matrix. The arguments are supposed to be
@@ -30734,7 +30734,7 @@ var _Matrix2 = class _Matrix2 {
 _Matrix2.prototype.isMatrix2 = true;
 var Matrix2 = _Matrix2;
 
-// ../../src/math/Box2.js
+// src/math/Box2.js
 var _vector9 = /* @__PURE__ */ new Vector2();
 var Box2 = class {
   /**
@@ -30995,7 +30995,7 @@ var Box2 = class {
   }
 };
 
-// ../../src/math/Line3.js
+// src/math/Line3.js
 var _startP = /* @__PURE__ */ new Vector3();
 var _startEnd = /* @__PURE__ */ new Vector3();
 var _d1 = /* @__PURE__ */ new Vector3();
@@ -31199,7 +31199,7 @@ var Line3 = class {
   }
 };
 
-// ../../src/helpers/SpotLightHelper.js
+// src/helpers/SpotLightHelper.js
 var _vector10 = /* @__PURE__ */ new Vector3();
 var SpotLightHelper = class extends Object3D {
   /**
@@ -31302,7 +31302,7 @@ var SpotLightHelper = class extends Object3D {
   }
 };
 
-// ../../src/helpers/SkeletonHelper.js
+// src/helpers/SkeletonHelper.js
 var _vector11 = /* @__PURE__ */ new Vector3();
 var _boneMatrix = /* @__PURE__ */ new Matrix4();
 var _matrixWorldInv = /* @__PURE__ */ new Matrix4();
@@ -31399,7 +31399,7 @@ function getBoneList(object) {
   return boneList;
 }
 
-// ../../src/helpers/PointLightHelper.js
+// src/helpers/PointLightHelper.js
 var PointLightHelper = class extends Mesh {
   /**
    * Constructs a new point light helper.
@@ -31444,7 +31444,7 @@ var PointLightHelper = class extends Mesh {
   }
 };
 
-// ../../src/helpers/HemisphereLightHelper.js
+// src/helpers/HemisphereLightHelper.js
 var _vector12 = /* @__PURE__ */ new Vector3();
 var _color1 = /* @__PURE__ */ new Color();
 var _color2 = /* @__PURE__ */ new Color();
@@ -31507,7 +31507,7 @@ var HemisphereLightHelper = class extends Object3D {
   }
 };
 
-// ../../src/helpers/GridHelper.js
+// src/helpers/GridHelper.js
 var GridHelper = class extends LineSegments {
   /**
    * Constructs a new grid helper.
@@ -31555,7 +31555,7 @@ var GridHelper = class extends LineSegments {
   }
 };
 
-// ../../src/helpers/PolarGridHelper.js
+// src/helpers/PolarGridHelper.js
 var PolarGridHelper = class extends LineSegments {
   /**
    * Constructs a new polar grid helper.
@@ -31618,7 +31618,7 @@ var PolarGridHelper = class extends LineSegments {
   }
 };
 
-// ../../src/helpers/DirectionalLightHelper.js
+// src/helpers/DirectionalLightHelper.js
 var _v18 = /* @__PURE__ */ new Vector3();
 var _v25 = /* @__PURE__ */ new Vector3();
 var _v33 = /* @__PURE__ */ new Vector3();
@@ -31701,7 +31701,7 @@ var DirectionalLightHelper = class extends Object3D {
   }
 };
 
-// ../../src/helpers/CameraHelper.js
+// src/helpers/CameraHelper.js
 var _vector13 = /* @__PURE__ */ new Vector3();
 var _camera = /* @__PURE__ */ new Camera();
 var CameraHelper = class extends LineSegments {
@@ -31903,7 +31903,7 @@ function setPoint(point, pointMap, geometry, camera, x, y, z) {
   }
 }
 
-// ../../src/helpers/BoxHelper.js
+// src/helpers/BoxHelper.js
 var _box5 = /* @__PURE__ */ new Box3();
 var BoxHelper = class extends LineSegments {
   /**
@@ -31991,7 +31991,7 @@ var BoxHelper = class extends LineSegments {
   }
 };
 
-// ../../src/helpers/Box3Helper.js
+// src/helpers/Box3Helper.js
 var Box3Helper = class extends LineSegments {
   /**
    * Constructs a new box3 helper.
@@ -32029,7 +32029,7 @@ var Box3Helper = class extends LineSegments {
   }
 };
 
-// ../../src/helpers/PlaneHelper.js
+// src/helpers/PlaneHelper.js
 var PlaneHelper = class extends Line {
   /**
    * Constructs a new plane helper.
@@ -32074,7 +32074,7 @@ var PlaneHelper = class extends Line {
   }
 };
 
-// ../../src/helpers/ArrowHelper.js
+// src/helpers/ArrowHelper.js
 var _axis = /* @__PURE__ */ new Vector3();
 var _lineGeometry;
 var _coneGeometry;
@@ -32166,7 +32166,7 @@ var ArrowHelper = class extends Object3D {
   }
 };
 
-// ../../src/helpers/AxesHelper.js
+// src/helpers/AxesHelper.js
 var AxesHelper = class extends LineSegments {
   /**
    * Constructs a new axes helper.
@@ -32255,7 +32255,7 @@ var AxesHelper = class extends LineSegments {
   }
 };
 
-// ../../src/extras/core/ShapePath.js
+// src/extras/core/ShapePath.js
 var ShapePath = class {
   /**
    * Constructs a new shape path.
@@ -32439,7 +32439,7 @@ var ShapePath = class {
   }
 };
 
-// ../../src/extras/Controls.js
+// src/extras/Controls.js
 var Controls = class extends EventDispatcher {
   /**
    * Constructs a new controls instance.
@@ -32488,7 +32488,7 @@ var Controls = class extends EventDispatcher {
   }
 };
 
-// ../../src/extras/DataUtils.js
+// src/extras/DataUtils.js
 var _tables = /* @__PURE__ */ _generateTables();
 function _generateTables() {
   const buffer = new ArrayBuffer(4);
@@ -32604,7 +32604,7 @@ var DataUtils = class {
   }
 };
 
-// ../../src/extras/TextureUtils.js
+// src/extras/TextureUtils.js
 function contain(texture, aspect2) {
   const imageAspect = texture.image && texture.image.width ? texture.image.width / texture.image.height : 1;
   if (imageAspect > aspect2) {
@@ -32802,7 +32802,7 @@ var TextureUtils = class {
   }
 };
 
-// ../../src/Three.Core.js
+// src/Three.Core.js
 if (typeof __THREE_DEVTOOLS__ !== "undefined") {
   __THREE_DEVTOOLS__.dispatchEvent(new CustomEvent("register", { detail: {
     revision: REVISION
@@ -32816,7 +32816,7 @@ if (typeof window !== "undefined") {
   }
 }
 
-// ../../src/renderers/sae/AeRenderer.js
+// src/renderers/sae/AeRenderer.js
 var MAGIC = 826426689;
 var VERSION = 11;
 var HEADER_WORDS = 48;
@@ -33198,7 +33198,7 @@ var AeRenderer = class {
     const bare = (lines || points) && map === 0 && alphaMap === 0;
     let versions = this._versions(geometry) + (coloured ? ":c" : "") + (shape ? ":" + shape : "") + (bare ? ":bare" : "") + (range !== null ? ":" + range.start + "-" + range.end : "");
     if (morphed || flat || shape || range !== null) {
-      const key = group === null ? object : this._groupKey(object, g);
+      const key = group === null ? object : morphed ? this._groupKey(object, g) : "g" + geometry.id + ":" + g + (coloured ? "c" : "") + (flat ? "f" : "") + (bare ? "b" : "") + shape;
       id = this._derived.get(key);
       if (id === void 0) {
         id = DERIVED_IDS + ++this._derivedIds;
@@ -34020,7 +34020,7 @@ function faceNormals(f, p, n) {
   }
 }
 
-// ../../src/renderers/sae/AePointerSurface.js
+// src/renderers/sae/AePointerSurface.js
 var Listeners = class {
   constructor() {
     this._by = /* @__PURE__ */ new Map();
@@ -34134,7 +34134,7 @@ var AePointerSurface = class extends Listeners {
   }
 };
 
-// ../../examples/jsm/loaders/FontLoader.js
+// examples/jsm/loaders/FontLoader.js
 var FontLoader = class extends Loader {
   /**
    * Constructs a new font loader.
@@ -34277,7 +34277,7 @@ function createPath(char, scale, offsetX, offsetY, data) {
   return { offsetX: glyph.ha * scale, path };
 }
 
-// ../../examples/jsm/geometries/TextGeometry.js
+// examples/jsm/geometries/TextGeometry.js
 var TextGeometry = class _TextGeometry extends ExtrudeGeometry {
   /**
    * Constructs a new text geometry.
@@ -34310,7 +34310,7 @@ var TextGeometry = class _TextGeometry extends ExtrudeGeometry {
   }
 };
 
-// text.js
+// sae-port/text/text.js
 var depth = 20;
 var size = 70;
 var hover = 30;

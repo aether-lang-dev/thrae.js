@@ -227,7 +227,7 @@ class AeRenderer {
 		this._clear = new Color( 0x000000 );
 		this._clearAlpha = 1;
 		this._sent = new Map(); // mesh id -> the versions sent
-		this._derived = new Map(); // object (or its group's key) -> its own mesh id
+		this._derived = new Map(); // object (or its group's key, or a geometry's group's) -> its own mesh id
 		this._groupKeys = new WeakMap(); // object -> the keys of its groups' meshes
 		this._shadowsMade = new WeakSet(); // the light shadows whose maps have been made
 		this._derivedIds = 0;
@@ -679,7 +679,12 @@ class AeRenderer {
 			( range !== null ? ':' + range.start + '-' + range.end : '' );
 		if ( morphed || flat || shape || range !== null ) {
 
-			const key = group === null ? object : this._groupKey( object, g );
+			// A material array's group, not morphed, is the geometry's alone
+			// (its vertices, the group's range, the shape): every object of
+			// that geometry draws the one derived mesh, in as many
+			// materials as it has draws.
+			const key = group === null ? object : morphed ? this._groupKey( object, g ) :
+				'g' + geometry.id + ':' + g + ( coloured ? 'c' : '' ) + ( flat ? 'f' : '' ) + ( bare ? 'b' : '' ) + shape;
 			id = this._derived.get( key );
 			if ( id === undefined ) {
 

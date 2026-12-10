@@ -100,6 +100,8 @@ main() {
             spec.assert_true(string.contains(frame, "; ") == 0, "no error from the helper")
             draws = field_(frame, " draws ")
             spec.assert_true(draws == 37, "36 draws of the text's groups (18 groups, twice) and the plane (${draws})")
+            meshes = field_(frame, " meshes ")
+            spec.assert_true(meshes == 19, "19 meshes: the text's 18 groups' derived meshes, shared by its mirrored copy, and the plane (${meshes})")
 
             spec.assert_true(b.wait_for_console_secs("text js: ", 120), "the page's JavaScript timed")
             println("  text js: ${b.console_after("text js: ", 1)}")

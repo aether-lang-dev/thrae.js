@@ -23,12 +23,14 @@ missing outside it, both fixed on this side:
   group's part of the index (or of the vertices, for a geometry like
   `ExtrudeGeometry`'s, which is not indexed) intersected with the geometry's
   `drawRange` as `renderBufferDirect` does. Each group is a mesh of its own in the
-  batch (the existing drawRange mechanism: a derived mesh keyed by the object
-  and the group, flat shading and all), so the text of "three.js" is 18 groups,
-  36 draws with its mirrored copy, 37 with the plane, and 36 meshes of about
-  1,700 vertices. The two copies share a geometry but not a derived mesh (a
-  derived mesh is per object); sharing them would halve the batch's meshes
-  (open, README "What is left").
+  batch (the existing drawRange mechanism: a derived mesh, flat shading and
+  all), keyed by the geometry and the group when nothing morphs, so the text
+  of "three.js" is 18 groups, 36 draws with its mirrored copy, 37 with the
+  plane, and 19 meshes of about 1,700 vertices: the two copies share a
+  geometry, so they share each group's derived mesh and differ only in their
+  draws' materials and matrices (a morphed mesh's is still its object's own).
+  The batch's first frame was 2,004,724 bytes (37 meshes, 62,140 vertices)
+  and is 1,010,260 (19 meshes, 31,072 vertices); every later one, 15,628.
 - **A picture whose draws blend** (`sae/gfx/main.ae`, sae-gfx). Where a blended
   draw lands, ae3d's picture comes back with an alpha below 1 (0x80 under the
   translucent plane at opacity 0.5; its colour is right, the plane's 0.5 white
@@ -207,9 +209,6 @@ checkout on 127.0.0.1 while it runs), and with `RASTER=llvmpipe` under
 
 ## What is left
 
-- Each of a text's two copies makes its own derived meshes (a derived mesh is
-  per object); keying it by geometry and group when nothing morphs would halve
-  the batch's meshes for a mirrored or instanced use of one geometry.
 - Blended draws leave ae3d's picture alpha below 1; sae-gfx hides it for an
   opaque clear (above). The cause is in ae3d (not touched here).
 - The other nine typefaces, and "change font" / "change weight".
