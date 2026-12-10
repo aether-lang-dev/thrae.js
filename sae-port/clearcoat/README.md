@@ -70,13 +70,16 @@ What it took (ae3d.batch version 13, aether-lang-dev/ae3d#1418):
   (`dom.js`'s `document`), which now fills whole circles, their edges
   anti-aliased by each pixel's distance from the edge (the radius plus a
   half less its centre's distance from the circle's, held to 0 to 1) and
-  rounds an `rgb()`'s fractions. Chromium's canvas on llvmpipe draws the
-  same flakes (`reference/three-776x460-llvmpipe-flakes.png`, the same
-  seeded `Math.random`) within 1/255 at 90.3% of its pixels and within
-  6/255 at 97.7% (an exact area coverage, or 16 samples a pixel, came to
-  85%: a GPU canvas covers a circle's edge by its distance). Under a normal
-  scale of 0.15 the difference does not reach the picture: the car paint is
-  within 1/255 of three.js's as the other spheres are.
+  rounds an `rgb()`'s fractions. Chromium's canvas on cachyos's llvmpipe
+  draws the same flakes (`reference/three-776x460-llvmpipe-flakes.png`, the
+  same seeded `Math.random`) within 1/255 of AeCanvas's at 90.3% of its
+  pixels and within 6/255 at 97.7% (an exact area coverage, or 16 samples
+  a pixel, came to 85%: a GPU canvas covers a circle's edge by its
+  distance); on ae-x64's llvmpipe and on SwiftShader 79.8% and 79.7%
+  (95.0% within 6/255): Chromium on the two Mesas parts from itself as
+  much (88.9%). Under a normal scale of 0.15 the difference does not reach
+  the picture: the car paint is within 1/255 of three.js's as the other
+  spheres are.
 - **sae**: `gfx.submit` takes version 13 (sae main).
 
 Not drawn: a spot light's projected map on a physical draw (warned); a
@@ -117,6 +120,12 @@ llvmpipe), % of pixels within 1/255 and within 6/255 (the worst):
 | the light at timer 0.25 | 99.99 / 100.00 (3) | 99.96 / 100.00 (3) |
 | every clearcoatRoughness 0.6 | 99.98 / 100.00 (5) | 99.91 / 100.00 (5) |
 
+| against three.js on the same llvmpipe, ae-x64 (Mesa 23.2.1, `-llvmpipe-mesa23`) | every pixel | the spheres |
+|---|--:|--:|
+| the pose | 99.99 / 100.00 (5) | 99.95 / 100.00 (5) |
+| the light at timer 0.25 | 99.99 / 100.00 (5) | 99.95 / 100.00 (5) |
+| every clearcoatRoughness 0.6 | 99.99 / 100.00 (5) | 99.95 / 100.00 (5) |
+
 | against three.js on SwiftShader (the whole held, the spheres printed) | every pixel | the spheres |
 |---|--:|--:|
 | the pose | 97.62 / 99.75 | 88.65 / 98.79 |
@@ -125,7 +134,10 @@ llvmpipe), % of pixels within 1/255 and within 6/255 (the worst):
 
 The median is 0/255 throughout on llvmpipe (1/255 on the spheres against
 SwiftShader, whose rasteriser parts from llvmpipe's on the normal-mapped
-metal and the golf ball's dimples, as the earlier pages' metal does).
+metal and the golf ball's dimples, as the earlier pages' metal does). On
+ae-x64 against cachyos's Mesa 26.3 pictures (printed): every pixel 96.30%,
+96.04% and 97.30% within 1/255, 99.39%, 99.41% and 99.83% within 6/255;
+against SwiftShader 99.46%, 99.47% and 99.86% within 6/255.
 
 ## Its JavaScript's time
 
@@ -172,6 +184,15 @@ the buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at its branch
   and the picture changes;
 - "Reference pose", "Light 2" and "Rough coat" each hold their pose, and
   every pixel and the spheres are held to three.js's pictures (above).
+
+The same on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under Xvfb,
+`SAE_CLEARCOAT_RASTER=llvmpipe-mesa23`: three.js's pictures made there by
+`make_ref.sh` with `RASTER=llvmpipe-mesa23`, sae-port/REFERENCES.md), and
+`spec_sheen.ae` on both. Every earlier page's spec passes on cachyos on
+version 13 (each page's bundle built again; cube and crate count a draw's
+224 more bytes: 1,920 and 992), as do sae's `spec_nav`, `spec_gfx_service`
+and `spec_gfx_queue` on cachyos and ae-x64; ae3d's `tests/test_batch` (its
+version 13 checks) on the Mac (CGL, headless) and ae-x64.
 
 ```sh
 ESBUILD=/path/to/esbuild sae-port/clearcoat/build.sh

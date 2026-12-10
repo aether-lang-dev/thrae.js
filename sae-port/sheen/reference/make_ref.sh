@@ -9,7 +9,8 @@
 # With RASTER=llvmpipe: three-WxH-llvmpipe{,-sheen05,-sheen0,-mask}.png,
 # the same pictures drawn by three.js on Mesa's llvmpipe (ANGLE on OpenGL),
 # the rasteriser sae's GPU helper draws on in the lanes; it needs an X
-# display (xvfb-run). Needs python3 and chromium (CHROMIUM=...); serves the
+# display (xvfb-run); with RASTER=llvmpipe-mesa23, *-llvmpipe-mesa23*.png,
+# the same on ae-x64's Mesa 23.2.1 (sae-port/REFERENCES.md). Needs python3 and chromium (CHROMIUM=...); serves the
 # three.js checkout on 127.0.0.1 only, on PORT (default 18998), for as long
 # as it takes.
 set -eu
@@ -22,7 +23,8 @@ RASTER=${RASTER:-swiftshader}
 case $RASTER in
     swiftshader) ANGLE="--use-angle=swiftshader --enable-unsafe-swiftshader"; TAG="" ;;
     llvmpipe) ANGLE="--use-angle=gl --ignore-gpu-blocklist"; TAG="-llvmpipe" ;;
-    *) echo "make_ref.sh: RASTER is swiftshader or llvmpipe" >&2; exit 2 ;;
+    llvmpipe-mesa23) ANGLE="--use-angle=gl --ignore-gpu-blocklist"; TAG="-llvmpipe-mesa23" ;;
+    *) echo "make_ref.sh: RASTER is swiftshader, llvmpipe or llvmpipe-mesa23" >&2; exit 2 ;;
 esac
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$root" >/dev/null 2>&1 &
 server=$!

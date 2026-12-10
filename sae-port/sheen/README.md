@@ -86,13 +86,21 @@ its). On cachyos (Mesa 26.3 llvmpipe), % of pixels within 1/255 and within
 | sheen 0.5 | 100.00 / 100.00 (1) | 100.00 / 100.00 (1) |
 | sheen 0 | 100.00 / 100.00 (1) | 100.00 / 100.00 (1) |
 
+| against three.js on the same llvmpipe, ae-x64 (Mesa 23.2.1, `-llvmpipe-mesa23`) | every pixel | the chair |
+|---|--:|--:|
+| the pose, sheen 1 | 100.00 / 100.00 (1) | 100.00 / 100.00 (1) |
+| sheen 0.5 | 100.00 / 100.00 (1) | 100.00 / 100.00 (1) |
+| sheen 0 | 100.00 / 100.00 (1) | 100.00 / 100.00 (1) |
+
 | against three.js on SwiftShader (the whole held, the chair printed) | every pixel | the chair |
 |---|--:|--:|
 | the pose, sheen 1 | 99.91 / 99.98 | 99.26 / 99.90 |
 | sheen 0.5 | 99.87 / 99.98 | 98.97 / 99.89 |
 | sheen 0 | 99.29 / 99.98 | 94.16 / 99.87 |
 
-The sheen is what these hold: three.js's own pictures at sheen 1 and at 0
+On ae-x64 against cachyos's Mesa 26.3 pictures (printed): every pixel
+99.62%, 99.50% and 99.32% within 1/255, 100.00% within 6/255. The sheen is
+what these hold: three.js's own pictures at sheen 1 and at 0
 part by more than 6/255 at 89.8% of the chair's pixels (by up to 61/255),
 at 1 and 0.5 likewise (up to 25/255).
 
@@ -135,6 +143,9 @@ buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at its branch
   the picture changes;
 - "Reference pose", "Sheen 0.5" and "Sheen 0" each hold their pose, and
   every pixel and the chair are held to three.js's pictures (above).
+
+The same on ae-x64 (Ubuntu 22.04, Mesa 23.2.1 llvmpipe under Xvfb,
+`SAE_SHEEN_RASTER=llvmpipe-mesa23`, sae-port/REFERENCES.md).
 
 ```sh
 ESBUILD=/path/to/esbuild sae-port/sheen/build.sh
