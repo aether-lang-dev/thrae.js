@@ -198,6 +198,11 @@ Why this shape:
     three.js pack since 2026-12-03: MarchingCubes is an addon three ships)
     take all six, `update`'s kernel polygonizing every cell in one call. Its reference pose is held to `WebGLRenderer`'s
     picture of it (README: on the same llvmpipe, every pixel within 1/255).
+    Since version 11 the example's chrome and liquid are on the page too (a
+    `MeshLambertMaterial` reflecting the cube, and refracting a second one
+    at `refractionRatio` 0.85, each its own envMap as envmap_fragment reads
+    it), held to `WebGLRenderer`'s pictures of them (README: 100.00% within
+    6/255 on the same llvmpipe).
 
 13. Start-up work, FogExp2 and a canvas a page draws itself (2026-12-03,
     `sae-port/terrain/`): `webgl_geometry_terrain`, a 7500-square
@@ -293,9 +298,8 @@ Why this shape:
 
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
-(per vertex, `vReflect`), an equirectangular envMap on a Lambert or Phong,
-and the marching cubes page's chrome and liquid (Lambert with an envMap,
-now drawable); a geometry's own tangents (`USE_TANGENT`) and a
+(per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
+Phong; a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
 and displacement maps; `MeshPhysicalMaterial` (clearcoat, sheen,
 transmission, iridescence: the glTF extensions); the glTF compression

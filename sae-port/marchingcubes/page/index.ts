@@ -26,9 +26,10 @@
 //   sae's http from the page's own origin (textures/cube/SwedishRoyalCastle,
 //   this checkout's examples' copy), decoded by the GPU helper.
 // - lil-gui's panel is sae's buttons, toggles and sliders: the materials
-//   AeRenderer draws (shiny, matte, flat, plastic, colors; chrome and
-//   liquid are MeshLambertMaterial with an envMap, textured needs the uv
-//   grid, the toons and hatching are ShaderMaterials, none drawn yet), and
+//   AeRenderer draws (shiny, chrome and liquid (a MeshLambertMaterial
+//   with an envMap, reflecting and refracting: ae3d.batch version 11),
+//   matte, flat, plastic, colors; textured needs the uv grid, the toons
+//   and hatching are ShaderMaterials, none drawn yet), and
 //   the simulation's controls: speed (0.1 to 8), numBlobs (1 to 50),
 //   resolution (14 to 100), isolation (10 to 300), floor, wallx, wallz.
 // - The clock is the page's (THREE.Timer in the example, which reads the
@@ -174,11 +175,15 @@ function generateMaterials() {
     print(`marchingcubes cube texture: six faces, ${t.images[0].width}x${t.images[0].height}`);
     set_text(status, "marchingcubes: running");
   });
+  const refractionCube = cubeTextureLoader.load(urls);
+  refractionCube.mapping = THREE.CubeRefractionMapping;
 
   // The example's materials that AeRenderer draws (above).
 
   const materials: any = {
     'shiny': new THREE.MeshStandardMaterial({ color: 0x9c0000, envMap: reflectionCube, roughness: 0.1, metalness: 1.0 }),
+    'chrome': new THREE.MeshLambertMaterial({ color: 0xffffff, envMap: reflectionCube }),
+    'liquid': new THREE.MeshLambertMaterial({ color: 0xffffff, envMap: refractionCube, refractionRatio: 0.85 }),
     'matte': new THREE.MeshPhongMaterial({ specular: 0x494949, shininess: 1 }),
     'flat': new THREE.MeshLambertMaterial({ /*TODO flatShading: true */ }),
     'colors': new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xffffff, shininess: 2, vertexColors: true }),

@@ -10,8 +10,10 @@
 // the other applies), and a reference pose whose every pixel is held to
 // three.js's own WebGLRenderer's picture of it (reference/three-WxH.png,
 // by reference/make_ref.sh; reference/check.py), the blobs on their own
-// too; then the same pose with the matte material (MeshPhongMaterial, no
-// envMap), held to its own picture. With SAE_MCUBES_RASTER=llvmpipe the
+// too; then the same pose with the chrome and liquid materials (a
+// MeshLambertMaterial whose own envMap the cube reflects or refracts) and
+// the matte one (MeshPhongMaterial, no envMap), each held to its own
+// picture. With SAE_MCUBES_RASTER=llvmpipe the
 // pictures are three.js's on Mesa's llvmpipe as well
 // (three-WxH-llvmpipe*.png: README, "Held to three.js's picture"). The
 // pixels go to SAE_MCUBES_GRID (default out/mcubes_pose_grid.txt here);
@@ -41,9 +43,11 @@ size_(s: string) -> (int, int) {
 // pages' are, every pixel and the blobs on their own; and, where the lane
 // draws on Mesa's llvmpipe (SAE_MCUBES_RASTER=llvmpipe), to its picture
 // on llvmpipe (three-WxH-llvmpipe`tail`.png); elsewhere that one's numbers
-// are printed, not held. `tail` is "" for the pose, "-matte" for the matte
-// material.
-hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string) {
+// are printed, not held. (`hold_sw` 0, for chrome and liquid, prints the
+// SwiftShader comparison: three.js's own two rasterisers part there as far
+// as sae and its llvmpipe picture do not.) `tail` is "" for the pose, "-chrome", "-liquid" or
+// "-matte" for those materials.
+hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, what: string, hold_sw: int) {
     grid = b.vg_grid(pw, ph, 1)
     rows = string.string_split(grid, "\n")
     n = string.string_array_size(rows)
@@ -58,7 +62,11 @@ hold_(dir: string, pw: int, ph: int, out: string, png: string, tail: string, wha
     if fs.exists(ref) == 1 {
         println("  ${what}, against three.js on SwiftShader:")
         rc2 = os.system("python3 -I ${dir}/reference/check.py ${out} ${ref} ${png}.diff.png")
-        spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py)")
+        if hold_sw == 1 {
+            spec.assert_true(rc2 == 0, "${what} as three.js's WebGLRenderer draws it on SwiftShader (reference/check.py)")
+        } else {
+            println("  (printed, not held: three.js's own llvmpipe and SwiftShader pictures of this differ as much, README)")
+        }
     } else {
         println("  no ${ref}: not held to three.js's picture (reference/make_ref.sh ${pw} ${ph})")
     }
@@ -150,11 +158,19 @@ main() {
             // as sae's driver sees it, and the view's exact pixels.
             win = "out/mcubes-sae-window.png"
             spec.assert_str_eq(b.screenshot(win), "", "the window's screenshot written to ${win}")
-            hold_(dir, pw, ph, out, "out/mcubes-sae-view.png", "", "the pose")
+            hold_(dir, pw, ph, out, "out/mcubes-sae-view.png", "", "the pose", 1)
+
+            b.click("chrome")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes material chrome shown", 30), "the chrome material (a Lambert's own envMap, reflecting), drawn")
+            hold_(dir, pw, ph, "out/mcubes_chrome_grid.txt", "out/mcubes-sae-chrome.png", "-chrome", "the pose, chrome", 0)
+
+            b.click("liquid")
+            spec.assert_true(b.wait_for_console_secs("marchingcubes material liquid shown", 30), "the liquid material (a Lambert's own envMap, refracting), drawn")
+            hold_(dir, pw, ph, "out/mcubes_liquid_grid.txt", "out/mcubes-sae-liquid.png", "-liquid", "the pose, liquid", 0)
 
             b.click("matte")
             spec.assert_true(b.wait_for_console_secs("marchingcubes material matte shown", 30), "the matte material, drawn")
-            hold_(dir, pw, ph, "out/mcubes_matte_grid.txt", "out/mcubes-sae-matte.png", "-matte", "the pose, matte")
+            hold_(dir, pw, ph, "out/mcubes_matte_grid.txt", "out/mcubes-sae-matte.png", "-matte", "the pose, matte", 1)
         }
     }
     return spec.run_summary(fw)

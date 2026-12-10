@@ -91,7 +91,7 @@ def far(a, b):
 def stats(diffs):
     diffs = sorted(diffs)
     n = len(diffs)
-    return sum(1 for d in diffs if d <= CLOSE) / n, diffs[n // 2], diffs[int(n * 0.99)], diffs[-1]
+    return sum(1 for d in diffs if d <= CLOSE) / n, diffs[n // 2], diffs[int(n * 0.99)], diffs[-1], sum(1 for d in diffs if d <= 1) / n
 
 
 def main():
@@ -122,12 +122,12 @@ def main():
         write_png(sys.argv[3], sw, sh, diff_rows)
     if not drawn:
         sys.exit('check.py: neither picture has anything drawn')
-    close, median, p99, worst = stats(every)
-    dclose, dmedian, dp99, dworst = stats(drawn)
+    close, median, p99, worst, one = stats(every)
+    dclose, dmedian, dp99, dworst, done = stats(drawn)
     ok = close >= SHARE and median <= MEDIAN and (whole or (dclose >= DRAWN_SHARE and dmedian <= MEDIAN))
-    print(f'{sw}x{sh}, every pixel: within {CLOSE}/255 {close:.2%} (at least {SHARE:.0%}); median {median}/255 (at most {MEDIAN}); '
+    print(f'{sw}x{sh}, every pixel: within 1/255 {one:.2%}, within {CLOSE}/255 {close:.2%} (at least {SHARE:.0%}); median {median}/255 (at most {MEDIAN}); '
           f'99th {p99}/255, worst {worst}/255')
-    print(f'  the blobs, {len(drawn)} pixels (sae {sae_lit}, three.js {three_lit}): within {CLOSE}/255 {dclose:.2%} (at least {DRAWN_SHARE:.0%}); '
+    print(f'  the blobs, {len(drawn)} pixels (sae {sae_lit}, three.js {three_lit}): within 1/255 {done:.2%}, within {CLOSE}/255 {dclose:.2%} (at least {DRAWN_SHARE:.0%}); '
           f'median {dmedian}/255 (at most {MEDIAN}); 99th {dp99}/255, worst {dworst}/255' + (' (printed, not held)' if whole else ''))
     print('  holds' if ok else '  DOES NOT HOLD')
     sys.exit(0 if ok else 1)

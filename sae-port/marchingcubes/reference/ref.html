@@ -7,10 +7,12 @@
   examples' own, as the page has it), its field filled at TIME by the
   example's updateCubes (the page's cubes.js, which is that function: ten
   blobs and the floor), at ?w=&h= pixels, without antialiasing (ae3d's
-  canvas has none yet). It is drawn twice: with the example's shiny
-  material, its envMap the SwedishRoyalCastle cube texture ('pose'), and
-  with its matte one ('matte'), each canvas's PNG put into the page as
-  text, for make_ref.sh to read with the browser's dump-dom. MIT.
+  canvas has none yet). It is drawn four times: with the example's shiny
+  material, its envMap the SwedishRoyalCastle cube texture ('pose'), with
+  its chrome and its liquid (a MeshLambertMaterial reflecting that cube and
+  refracting a second one, as the example defines them) and with its matte
+  one ('matte'), each canvas's PNG put into the page as text, for
+  make_ref.sh to read with the browser's dump-dom. MIT.
 -->
 <head>
 	<meta charset="utf-8">
@@ -65,9 +67,14 @@
 		controls.minDistance = 500;
 		controls.maxDistance = 5000;
 
+		const refractionCube = new THREE.CubeTextureLoader().load( urls );
+		refractionCube.mapping = THREE.CubeRefractionMapping;
+
 		new THREE.CubeTextureLoader().load( urls, ( reflectionCube ) => {
 
 			const shiny = new THREE.MeshStandardMaterial( { color: 0x9c0000, envMap: reflectionCube, roughness: 0.1, metalness: 1.0 } );
+			const chrome = new THREE.MeshLambertMaterial( { color: 0xffffff, envMap: reflectionCube } );
+			const liquid = new THREE.MeshLambertMaterial( { color: 0xffffff, envMap: refractionCube, refractionRatio: 0.85 } );
 			const matte = new THREE.MeshPhongMaterial( { specular: 0x494949, shininess: 1 } );
 
 			const effect = new MarchingCubes( 28, shiny, true, true, 100000 );
@@ -90,6 +97,10 @@
 			};
 
 			shot( 'pose' );
+			effect.material = chrome;
+			shot( 'chrome' );
+			effect.material = liquid;
+			shot( 'liquid' );
 			effect.material = matte;
 			shot( 'matte' );
 			const said = document.createElement( 'pre' );

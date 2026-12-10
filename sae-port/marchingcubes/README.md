@@ -21,7 +21,8 @@ its own) decodes the six faces, makes three.js's PMREM of them as
 the material's own environment; `gfx.view` shows it.
 
 The example's lil-gui panel is sae's buttons, toggles and sliders: the
-materials AeRenderer draws (shiny, matte, flat, plastic, colors), and the
+materials AeRenderer draws (shiny, chrome, liquid, matte, flat, plastic,
+colors), and the
 simulation's seven controls in its order.
 
 ## Screenshots
@@ -72,9 +73,13 @@ is a function of thrae.js's (`cubes.js`, in the bundle), the example's
 line for line, its free variable `current_material` passed in, so that
 `profile.js` runs the same code (sae-accelerators' MarchingCubes test
 carries it too); the
-materials not drawn yet (chrome and liquid: Lambert with an envMap;
-textured; the toon, hatching and dotted ShaderMaterials) are left off the
-panel; the clock is the page's (Pause and Resume stop it); no Stats panel;
+materials not drawn yet (textured; the toon, hatching and dotted
+ShaderMaterials) are left off the panel (chrome and liquid are the
+example's, each a `MeshLambertMaterial` of colour 0xffffff with the cube as
+its `envMap`, reflecting it, and, from a second `CubeTexture` of the same
+files whose `mapping` is `CubeRefractionMapping`, with `refractionRatio`
+0.85, refracting it: since ae3d.batch version 11 a Lambert's own cube
+envMap is drawn, as three.js's envmap_fragment reads it, not as a PMREM); the clock is the page's (Pause and Resume stop it); no Stats panel;
 the page times its own JavaScript.
 
 `build.sh` bundles `three-sae.js` (the core, `AeRenderer`,
@@ -184,6 +189,25 @@ shiny material and with the matte one (`MeshPhongMaterial`, no envMap).
 | matte, against three.js on the same llvmpipe | 100.00% | 100.00% of 58,070, 1/255 |
 | shiny, against three.js on SwiftShader | 99.98% | 99.90% of 58,079, 120/255 |
 | matte, against three.js on SwiftShader | 99.99% | 99.96% of 58,079, 250/255 |
+
+Chrome and liquid (2026-12-10), the same pose with the example's other two
+envMap materials, each held to three.js on the same llvmpipe (every pixel
+within 6/255 at least 97%, the median at most 2/255):
+
+| sae on cachyos (Mesa 26.3 llvmpipe), against three.js on the same llvmpipe | within 1/255 | within 6/255 | worst |
+|---|--:|--:|--:|
+| chrome, every pixel | 99.32% | 100.00% | 5/255 |
+| chrome, the blobs (57,848 pixels) | 96.82% | 100.00% | 5/255 |
+| liquid, every pixel | 99.91% | 100.00% | 3/255 |
+| liquid, the blobs (56,574 pixels) | 99.55% | 100.00% | 3/255 |
+
+Against SwiftShader these two are printed, not held: three.js's own
+llvmpipe picture against its SwiftShader one keeps only 95.97% of the chrome
+blobs and 25.14% of the liquid ones within 6/255 (the cube read at a level
+the pixel's footprint asks, which differs between rasterisers wherever the
+refracted or reflected direction turns fast; liquid's refracted, near
+black views of the castle are the extreme), and sae's against SwiftShader's
+are 96.36% and 25.56%, the same pixels.
 
 Against SwiftShader the difference is the rasterisers': three.js's own
 `WebGLRenderer` on llvmpipe against the same on SwiftShader keeps 99.90%

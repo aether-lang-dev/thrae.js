@@ -1,6 +1,6 @@
 #!/bin/sh
 # reference/three-WxH.png (the pose, the shiny material) and
-# three-WxH-matte.png (the matte one): ref.html's pictures, the reference
+# three-WxH-chrome.png, -liquid.png and -matte.png (the chrome, liquid and matte ones): ref.html's pictures, the reference
 # pose drawn by three.js's own WebGLRenderer in a headless Chromium, W x H
 # pixels (the size spec_marchingcubes.ae printed: "marchingcubes pose ...
 # at WxH"), on SwiftShader, as the earlier pages' references are drawn.
@@ -35,7 +35,7 @@ sleep 1
 python3 -I - "$dom" "$here/three-${W}x${H}${TAG}" <<'PY'
 import base64, re, sys
 page = open(sys.argv[1]).read()
-for name, tail in (('pose', ''), ('matte', '-matte')):
+for name, tail in (('pose', ''), ('chrome', '-chrome'), ('liquid', '-liquid'), ('matte', '-matte')):
     m = re.search(r'<pre id="' + name + r'">data:image/png;base64,([A-Za-z0-9+/=]+)', page)
     if not m: sys.exit("make_ref.sh: ref.html drew no " + name + " picture")
     out = sys.argv[2] + tail + '.png'
