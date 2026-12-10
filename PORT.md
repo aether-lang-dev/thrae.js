@@ -309,7 +309,7 @@ Why this shape:
     three.js an `aoMap` reads the uv of its texture's `channel`, 0 by
     default (`getChannel` in WebGLPrograms): the mesh's one uv, which ae3d
     already read it from. What was missing went into ae3d.batch version 12
-    (aether-lang-dev/ae3d#1411): a draw's displacement map, its uv matrix,
+    (aether-lang-dev/ae3d#1411, merged): a draw's displacement map, its uv matrix,
     `displacementScale` and `displacementBias`, ae3d moving each vertex
     along its unit normal by the map's red at level 0 as
     `displacementmap_vertex` does (in its shadow's pass too); the view

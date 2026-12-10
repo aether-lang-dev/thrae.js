@@ -141,7 +141,7 @@ buttons), sae (main 80b15db) and sae-gfx built on cachyos with `ae` 0.974.0, ae3
 - "Reference pose" holds the clock; every pixel and the geometries are held to
   three.js's picture with the example's anisotropy 16 (above; re-run
   2026-12-10 on ae3d's branch `feat/batch-displacement`, ae3d.batch version
-  12, with sae's version 12).
+  12, since merged as aether-lang-dev/ae3d#1411, with sae's version 12).
 
 Every earlier page's spec passes on cachyos with this checkout's AeRenderer
 (the derived meshes a material array's groups share: see the text page), their

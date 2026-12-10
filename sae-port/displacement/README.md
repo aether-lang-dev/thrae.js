@@ -28,8 +28,8 @@ model does; `gfx.view` shows it.
 
 *The same pose, the view's exact pixels: left from sae on cachyos; right three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`).*
 
-What it took (ae3d.batch version 12, aether-lang-dev/ae3d#1411, branch
-`feat/batch-displacement`):
+What it took (ae3d.batch version 12, aether-lang-dev/ae3d#1411, merged
+2026-12-10, ae3d main 194607a7):
 
 - **A displacement map.** three.js's `displacementmap_vertex` moves each
   vertex along its normal (`normalize( objectNormal )`, in the object's
@@ -139,7 +139,7 @@ piece, `OBJLoader.parse`, runs once at start-up, well inside sae's limit.
 `spec_displacement.ae`, on cachyos (CachyOS, Mesa 26.3.1 llvmpipe under Xvfb,
 `SAE_DISPLACEMENT_RASTER=llvmpipe`), an 800x600 window (a 776x460 view under
 the buttons), sae and sae-gfx built with Aether 0.974.0, ae3d at its branch
-`feat/batch-displacement` (ae3d.batch version 12, aether-lang-dev/ae3d#1411):
+`feat/batch-displacement`, since merged (ae3d.batch version 12, aether-lang-dev/ae3d#1411):
 
 - the cube texture's six faces (512 a side), the three maps and the model
   come (26,652 vertices, parsed by OBJLoader in 308 ms);
