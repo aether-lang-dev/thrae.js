@@ -13,6 +13,17 @@
 //   ctx.scale, translate, setTransform, resetTransform
 //                                   a transform of scales and offsets (no
 //                                   rotation or skew: those throw)
+//   ctx.beginPath, ctx.arc, ctx.fill
+//                                   whole circles (arc from 0 to 2 pi, the
+//                                   examples' FlakesTexture's), filled, their
+//                                   edges anti-aliased: each pixel covered
+//                                   by the radius plus a half less its
+//                                   centre's distance from the circle's,
+//                                   held to 0 to 1, as a GPU's canvas
+//                                   covers a circle's edge (README:
+//                                   Chromium's, within a level for 90% of
+//                                   FlakesTexture's pixels), times the
+//                                   colour's alpha, over what is there
 //   ctx.drawImage( image, dx, dy[, dw, dh] )
 //                                   another AeCanvas (or an ImageData-like
 //                                   { width, height, data }) drawn under the
@@ -98,6 +109,12 @@ function notInStandIn( what ) {
 
 }
 
+function byte( v ) {
+
+	return Math.min( 255, Math.max( 0, Math.round( v ) ) );
+
+}
+
 // '#rgb', '#rrggbb', '#rrggbbaa' or 'rgb(r, g, b)' / 'rgba(r, g, b, a)': [r, g, b, a] bytes.
 function parseColour( s ) {
 
@@ -114,8 +131,10 @@ function parseColour( s ) {
 
 	}
 
+	// rgb()'s numbers may have fractions (FlakesTexture's do): each
+	// rounded to the nearest byte, as a browser's CSS parser rounds them.
 	m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec( s );
-	if ( m ) return [ + m[ 1 ], + m[ 2 ], + m[ 3 ], Math.round( 255 * ( m[ 4 ] === undefined ? 1 : + m[ 4 ] ) ) ];
+	if ( m ) return [ byte( + m[ 1 ] ), byte( + m[ 2 ] ), byte( + m[ 3 ] ), Math.round( 255 * ( m[ 4 ] === undefined ? 1 : + m[ 4 ] ) ) ];
 	notInStandIn( `the colour '${s}'` );
 
 }
@@ -204,6 +223,76 @@ class AeCanvasContext2D {
 		// A pixel is covered when its centre is inside.
 		return [ Math.max( 0, Math.round( x0 ) ), Math.max( 0, Math.round( y0 ) ),
 			Math.min( this.canvas.width, Math.round( x1 ) ), Math.min( this.canvas.height, Math.round( y1 ) ) ];
+
+	}
+
+	beginPath() {
+
+		this._circles = [];
+
+	}
+
+	// A whole circle (startAngle to endAngle at least 2 pi), under the
+	// transform's scales and offsets; any other arc throws.
+	arc( x, y, r, start, end, anticlockwise = false ) {
+
+		if ( Math.abs( end - start ) < Math.PI * 2 - 1e-9 ) notInStandIn( 'an arc that is not a whole circle' );
+		if ( this._t[ 0 ] !== this._t[ 3 ] ) notInStandIn( 'an arc under unequal scales' );
+		if ( ! this._circles ) this._circles = [];
+		const t = this._t;
+		this._circles.push( [ t[ 0 ] * x + t[ 4 ], t[ 3 ] * y + t[ 5 ], Math.abs( t[ 0 ] ) * r ] );
+
+	}
+
+	closePath() {}
+
+	// The path's circles filled: each pixel's coverage (the most any of the
+	// circles gives it) times the fill's alpha, over what is there.
+	fill() {
+
+		this._plain();
+		const circles = this._circles || [];
+		if ( circles.length === 0 ) return;
+		const c = this._fill, d = this.canvas.data, cw = this.canvas.width, ch = this.canvas.height;
+		const r0 = c[ 0 ], g0 = c[ 1 ], b0 = c[ 2 ], a0 = c[ 3 ];
+		let x0 = cw, y0 = ch, x1 = 0, y1 = 0;
+		for ( let k = 0; k < circles.length; k ++ ) {
+
+			const cx = circles[ k ][ 0 ], cy = circles[ k ][ 1 ], r = circles[ k ][ 2 ] + 0.5;
+			x0 = Math.min( x0, Math.floor( cx - r ) ); y0 = Math.min( y0, Math.floor( cy - r ) );
+			x1 = Math.max( x1, Math.ceil( cx + r ) ); y1 = Math.max( y1, Math.ceil( cy + r ) );
+
+		}
+
+		x0 = Math.max( 0, x0 ); y0 = Math.max( 0, y0 ); x1 = Math.min( cw, x1 ); y1 = Math.min( ch, y1 );
+		for ( let py = y0; py < y1; py ++ ) {
+
+			for ( let px = x0; px < x1; px ++ ) {
+
+				let cover = 0;
+				for ( let k = 0; k < circles.length; k ++ ) {
+
+					const dx = px + 0.5 - circles[ k ][ 0 ], dy = py + 0.5 - circles[ k ][ 1 ];
+					const v = circles[ k ][ 2 ] + 0.5 - Math.sqrt( dx * dx + dy * dy );
+					if ( v > cover ) cover = v;
+
+				}
+
+				if ( cover <= 0 ) continue;
+				const o = ( py * cw + px ) * 4;
+				if ( cover >= 1 && a0 === 255 ) {
+
+					d[ o ] = r0; d[ o + 1 ] = g0; d[ o + 2 ] = b0; d[ o + 3 ] = 255;
+
+				} else {
+
+					over( d, o, r0, g0, b0, Math.round( a0 * Math.min( 1, cover ) ) );
+
+				}
+
+			}
+
+		}
 
 	}
 

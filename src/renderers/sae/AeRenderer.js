@@ -5,7 +5,7 @@
 // the scene once and hands the host ONE batch a frame (gfx.submit): the
 // camera, the lights, every visible mesh's world matrix and material
 // parameters, and the geometry that is new or changed since the last batch.
-// The layout is ae3d.batch's, version 12 (see _write below and ae3d's
+// The layout is ae3d.batch's, version 13 (see _write below and ae3d's
 // src/ae3d/batch/module.ae).
 //
 // It draws Mesh with MeshNormalMaterial, MeshStandardMaterial (its colour,
@@ -73,7 +73,17 @@
 // displacementScale and displacementBias, and ae3d moves each vertex along
 // its normal by it as three.js's displacementmap_vertex does (its shadow
 // too). An OrthographicCamera's projection is sent as it is, and ae3d
-// takes the view direction for one as three.js's isOrthographic does. Things
+// takes the view direction for one as three.js's isOrthographic does. A
+// MeshPhysicalMaterial (version 13) is the standard's words and its own:
+// its clearcoat (clearcoat, clearcoatRoughness, their maps, its normal map
+// and clearcoatNormalScale), its sheen (sheenColor times sheen,
+// sheenRoughness, their maps) and its specular (ior, specularIntensity,
+// specularColor, their maps), its maps in four slots (a texture and its uv
+// matrix each, shared by the maps of one texture and matrix), and ae3d
+// draws it as meshphysical.glsl.js does; its transmission, iridescence,
+// anisotropy, dispersion, diffuseRoughness and retroreflectivity are not
+// drawn yet (warned). A cube texture of DataTextures (HDRCubeTextureLoader's:
+// half floats, read without mipmaps) is sent as its faces' pixels. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
 //
@@ -131,13 +141,25 @@ import { Vector4 } from '../../math/Vector4.js';
 import { Frustum } from '../../math/Frustum.js';
 
 const MAGIC = 0x31424541; // "AEB1"
-const VERSION = 12;
+const VERSION = 13;
 const HEADER_WORDS = 48;
 const LIGHT_WORDS = 44;
-const DRAW_WORDS = 110;
+const DRAW_WORDS = 166;
 const DRAW_ENV = 86; // a draw's own environment (version 9): ENV_SCENE_WORDS from here
 const DRAW_ENVMAP = 97; // a Lambert's or Phong's own envMap (version 11): its mapping, combine, reflectivity, refractionRatio
 const DRAW_DISPLACE = 101; // a displacement map (version 12): its id, its uv matrix's rows, its scale and bias
+const DRAW_PHYSICAL = 110; // the physical material's words (version 13): four slots, the clearcoat's, sheen's, specular's
+const PHYSICAL_SLOTS = 4; //   (and transmission's, not drawn yet: 0); each slot a texture's id and its uv matrix's rows
+const SLOT_WORDS = 7;
+// The physical maps, each read from a slot (its texture and uv matrix), at
+// its word of the draw's physical words, and the materials' property that
+// turns it on in three.js (WebGLPrograms' HAS_CLEARCOAT and the rest; the
+// specular's always).
+const PHYSICAL_MAPS = [
+	[ 'clearcoatMap', 30, 'clearcoat' ], [ 'clearcoatRoughnessMap', 31, 'clearcoat' ], [ 'clearcoatNormalMap', 32, 'clearcoat' ],
+	[ 'sheenColorMap', 39, 'sheen' ], [ 'sheenRoughnessMap', 40, 'sheen' ],
+	[ 'specularIntensityMap', 46, null ], [ 'specularColorMap', 47, null ]
+];
 const ENVMAP_REFLECTION = 1;
 const ENVMAP_REFRACTION = 2;
 const ENV_HEAD_WORDS = 13;
@@ -162,6 +184,7 @@ const MATERIAL_BASIC = 3;
 const MATERIAL_LAMBERT = 4;
 const MATERIAL_SKY = 5; // ae3d's copy of webgl_lights_hemisphere's sky ShaderMaterial
 const MATERIAL_PHONG = 6;
+const MATERIAL_PHYSICAL = 7; // version 13: MeshPhysicalMaterial
 const TEXTURE_SRGB = 1;
 const TEXTURE_LINEAR = 2;
 const TEXTURE_NEAREST = 4;
@@ -599,7 +622,8 @@ class AeRenderer {
 		const lines = object.isLine === true;
 		const points = object.isPoints === true;
 		const one = true;
-		const standard = one && material.isMeshStandardMaterial === true && material.isMeshPhysicalMaterial !== true;
+		const standard = one && material.isMeshStandardMaterial === true;
+		const physical = standard && material.isMeshPhysicalMaterial === true;
 		const lambert = one && material.isMeshLambertMaterial === true;
 		const phong = one && material.isMeshPhongMaterial === true;
 		const basic = one && ( ( ! lines && ! points && material.isMeshBasicMaterial === true ) || ( lines && material.isLineBasicMaterial === true ) ||
@@ -617,7 +641,7 @@ class AeRenderer {
 
 		}
 
-		const kind = sky ? MATERIAL_SKY : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : phong ? MATERIAL_PHONG : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
+		const kind = sky ? MATERIAL_SKY : physical ? MATERIAL_PHYSICAL : standard ? MATERIAL_STANDARD : lambert ? MATERIAL_LAMBERT : phong ? MATERIAL_PHONG : basic ? MATERIAL_BASIC : MATERIAL_NORMAL;
 		if ( kind !== MATERIAL_NORMAL && kind !== MATERIAL_SKY ) this._mapsWarned( material, kind );
 
 		const geometry = object.geometry;
@@ -652,7 +676,7 @@ class AeRenderer {
 		const alphaMap = plain && ! points ? this._map( this._uv0( material.alphaMap ), w.textures ) : 0;
 		// The lit materials' other maps (MAPS' order), each on the mesh's uv.
 		const more = [ 0, 0, 0, 0, 0 ];
-		if ( kind === MATERIAL_STANDARD || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ) {
+		if ( kind === MATERIAL_STANDARD || kind === MATERIAL_PHYSICAL || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ) {
 
 			for ( let k = 0; k < MAPS.length; k ++ ) {
 
@@ -673,10 +697,14 @@ class AeRenderer {
 		}
 
 		// The displacement map (version 12), on the mesh's uv as the rest.
-		const displace = kind === MATERIAL_STANDARD || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ? this._map( this._uv0( material.displacementMap ), w.textures ) : 0;
+		const displace = kind === MATERIAL_STANDARD || kind === MATERIAL_PHYSICAL || kind === MATERIAL_LAMBERT || kind === MATERIAL_PHONG ? this._map( this._uv0( material.displacementMap ), w.textures ) : 0;
+		// The physical maps (version 13), each in a slot: a texture and its
+		// uv matrix, shared by the maps of one texture and one matrix (a
+		// glTF's clearcoat and clearcoatRoughness textures, its sheen's).
+		const slots = kind === MATERIAL_PHYSICAL ? this._slots( material, w.textures ) : null;
 		if ( kind === MATERIAL_NORMAL && material.displacementMap ) this._warn( "MeshNormalMaterial's displacementMap" );
 
-		if ( ( map !== 0 || alphaMap !== 0 || displace !== 0 || more.some( ( m ) => m !== 0 ) ) && coloured ) {
+		if ( ( map !== 0 || alphaMap !== 0 || displace !== 0 || more.some( ( m ) => m !== 0 ) || ( slots !== null && slots.list.length > 0 ) ) && coloured ) {
 
 			this._warn( 'vertex colours with a map (the map is drawn)' );
 			coloured = false;
@@ -732,7 +760,7 @@ class AeRenderer {
 		// equirectangular one, fromEquirectangular), which lights it in the
 		// scene's environment's place.
 		let own = 0;
-		const envMap = kind === MATERIAL_STANDARD ? material.envMap : null;
+		const envMap = kind === MATERIAL_STANDARD || kind === MATERIAL_PHYSICAL ? material.envMap : null;
 		// A Lambert's or Phong's own envMap (version 11): a cube texture,
 		// which WebGLRenderer reads as it is (its usePMREM false for these
 		// two with an envMap): a plain cube of it here.
@@ -755,7 +783,7 @@ class AeRenderer {
 
 		}
 
-		const draw = { id, object, material, kind, coloured, map, alphaMap, more, displace, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
+		const draw = { id, object, material, kind, coloured, map, alphaMap, more, displace, slots, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
 		if ( material.depthWrite === false || material.depthTest === false ) this._warn( 'depthWrite or depthTest false (depth is tested and written)' );
 		if ( draw.transparent && ! w.env ) {
 
@@ -843,7 +871,7 @@ class AeRenderer {
 			// A cube texture's: PMREMGenerator's cubeSize for fromCubemap
 			// (its faces' width, a power of two, 256 at least; ae3d's 512 at
 			// most), or its faces' width for a plain cube.
-			const width = image[ 0 ].width;
+			const width = image[ 0 ].isDataTexture === true ? image[ 0 ].image.width : image[ 0 ].width;
 			if ( kind === ENV_PMREM ) {
 
 				side = Math.max( 256, Math.pow( 2, Math.floor( Math.log2( Math.max( 1, width ) ) ) ) );
@@ -1044,6 +1072,7 @@ class AeRenderer {
 
 		const images = texture.image;
 		if ( images.length !== 6 ) return null;
+		if ( images[ 0 ] && images[ 0 ].isDataTexture === true ) return this._pixelCubeBytes( texture );
 		for ( let k = 0; k < 6; k ++ ) if ( ! images[ k ] || ! images[ k ].aeBytes ) return null;
 		if ( texture._aeCube && texture._aeCube.version === texture.version ) return texture._aeCube.bytes;
 		let total = 0;
@@ -1060,6 +1089,51 @@ class AeRenderer {
 		}
 
 		texture._aeCube = { version: texture.version, bytes, places };
+		return bytes;
+
+	}
+
+	// A cube texture of six DataTextures (version 13: HDRCubeTextureLoader's,
+	// each face's pixels RGBA, half floats or bytes, square, all one size):
+	// their data one after another, as they are (each its first row the
+	// face's first, as WebGLTextures uploads a CubeTexture, flipY false);
+	// texture._aeCube.pixels its faces' side and whether they are half
+	// floats. null till all six have come, or for faces of another kind.
+	_pixelCubeBytes( texture ) {
+
+		const images = texture.image;
+		if ( texture._aeCube && texture._aeCube.version === texture.version ) return texture._aeCube.bytes;
+		let side = 0, half = false;
+		for ( let k = 0; k < 6; k ++ ) {
+
+			const t = images[ k ];
+			const img = t && t.isDataTexture === true ? t.image : null;
+			if ( ! img || ! img.data ) return null;
+			const h = t.type === HalfFloatType && img.data instanceof Uint16Array;
+			const b = t.type === UnsignedByteType && ( img.data instanceof Uint8Array || img.data instanceof Uint8ClampedArray );
+			if ( t.format !== RGBAFormat || ( ! h && ! b ) || img.width !== img.height || img.data.length !== img.width * img.height * 4 ||
+				( k > 0 && ( img.width !== side || h !== half ) ) ) {
+
+				this._warn( 'a cube texture of DataTextures not square RGBA half floats or bytes, all one size' );
+				return null;
+
+			}
+
+			side = img.width;
+			half = h;
+
+		}
+
+		const face = side * side * 4 * ( half ? 2 : 1 );
+		const bytes = new Uint8Array( face * 6 );
+		for ( let k = 0; k < 6; k ++ ) {
+
+			const data = images[ k ].image.data;
+			bytes.set( new Uint8Array( data.buffer, data.byteOffset, face ), k * face );
+
+		}
+
+		texture._aeCube = { version: texture.version, bytes, places: null, pixels: { side, half } };
 		return bytes;
 
 	}
@@ -1084,7 +1158,19 @@ class AeRenderer {
 	_mapsWarned( material, kind ) {
 
 		const not = [ 'lightMap', 'bumpMap', 'specularMap' ];
-		if ( kind !== MATERIAL_STANDARD && kind !== MATERIAL_LAMBERT && kind !== MATERIAL_PHONG ) not.push( 'envMap' );
+		if ( kind !== MATERIAL_STANDARD && kind !== MATERIAL_PHYSICAL && kind !== MATERIAL_LAMBERT && kind !== MATERIAL_PHONG ) not.push( 'envMap' );
+		if ( kind === MATERIAL_PHYSICAL ) {
+
+			// What ae3d.batch has no words for yet: three.js's other physical
+			// layers (each on when its property is over 0), a transmission's
+			// own pass (version 13 has its words, not drawn yet).
+			for ( const layer of [ 'transmission', 'iridescence', 'anisotropy', 'dispersion', 'diffuseRoughness', 'retroreflectivity' ] ) {
+
+				if ( material[ layer ] > 0 ) this._warn( "MeshPhysicalMaterial's " + layer );
+
+			}
+
+		}
 		if ( kind === MATERIAL_BASIC ) not.push( 'aoMap' );
 		for ( const map of not ) {
 
@@ -1358,11 +1444,12 @@ class AeRenderer {
 
 		}
 
-		if ( d.kind === MATERIAL_STANDARD || d.kind === MATERIAL_LAMBERT || d.kind === MATERIAL_PHONG ) {
+		const standard = d.kind === MATERIAL_STANDARD || d.kind === MATERIAL_PHYSICAL;
+		if ( standard || d.kind === MATERIAL_LAMBERT || d.kind === MATERIAL_PHONG ) {
 
 			// The Phong's shininess in the roughness's place.
-			f[ at + 23 ] = d.kind === MATERIAL_STANDARD ? material.roughness : d.kind === MATERIAL_PHONG ? material.shininess : 1;
-			f[ at + 24 ] = d.kind === MATERIAL_STANDARD ? material.metalness : 0;
+			f[ at + 23 ] = standard ? material.roughness : d.kind === MATERIAL_PHONG ? material.shininess : 1;
+			f[ at + 24 ] = standard ? material.metalness : 0;
 			const e = material.emissiveIntensity;
 			f[ at + 25 ] = material.emissive.r * e; f[ at + 26 ] = material.emissive.g * e; f[ at + 27 ] = material.emissive.b * e;
 
@@ -1461,13 +1548,99 @@ class AeRenderer {
 		f[ at + DRAW_DISPLACE + 7 ] = dm !== 0 ? material.displacementScale : 1;
 		f[ at + DRAW_DISPLACE + 8 ] = dm !== 0 ? material.displacementBias : 0;
 
+		if ( d.kind === MATERIAL_PHYSICAL ) this._physical( u, f, at + DRAW_PHYSICAL, material, d.slots );
+
 	}
 
-	// One batch, ae3d.batch's layout version 12, all 32-bit little-endian words.
+	// A MeshPhysicalMaterial's words (version 13) at `at`, as
+	// WebGLMaterials.refreshUniformsPhysical sets its uniforms: its slots
+	// (each a texture's id and its uv matrix's rows, the matrix of the maps
+	// it holds), then the clearcoat (clearcoat, clearcoatRoughness, its
+	// map's, roughness map's and normal map's slots, clearcoatNormalScale,
+	// negated for a BackSide material), the sheen (sheenColor times sheen,
+	// sheenRoughness, its colour map's and roughness map's slots), the
+	// specular (ior, specularIntensity, specularColor, their maps' slots);
+	// a layer that is off (its property 0) all 0, as three.js's program
+	// leaves it out; the transmission's 0 (not drawn yet).
+	_physical( u, f, at, material, slots ) {
+
+		for ( let k = 0; k < slots.list.length; k ++ ) {
+
+			const s = slots.list[ k ], e = s.matrix.elements, o = at + k * SLOT_WORDS;
+			u[ o ] = s.id;
+			f[ o + 1 ] = e[ 0 ]; f[ o + 2 ] = e[ 3 ]; f[ o + 3 ] = e[ 6 ];
+			f[ o + 4 ] = e[ 1 ]; f[ o + 5 ] = e[ 4 ]; f[ o + 6 ] = e[ 7 ];
+
+		}
+
+		for ( const [ name, word ] of PHYSICAL_MAPS ) u[ at + word ] = slots.of[ name ] || 0;
+		if ( material.clearcoat > 0 ) {
+
+			f[ at + 28 ] = material.clearcoat; f[ at + 29 ] = material.clearcoatRoughness;
+			const nsign = material.side === BackSide ? - 1 : 1;
+			f[ at + 33 ] = nsign * material.clearcoatNormalScale.x; f[ at + 34 ] = nsign * material.clearcoatNormalScale.y;
+
+		}
+
+		if ( material.sheen > 0 ) {
+
+			f[ at + 35 ] = material.sheenColor.r * material.sheen; f[ at + 36 ] = material.sheenColor.g * material.sheen;
+			f[ at + 37 ] = material.sheenColor.b * material.sheen; f[ at + 38 ] = material.sheenRoughness;
+
+		}
+
+		f[ at + 41 ] = material.ior; f[ at + 42 ] = material.specularIntensity;
+		f[ at + 43 ] = material.specularColor.r; f[ at + 44 ] = material.specularColor.g; f[ at + 45 ] = material.specularColor.b;
+
+	}
+
+	// A MeshPhysicalMaterial's maps in slots (version 13): { list: [{ id,
+	// matrix }], of: { mapName: its slot, 1 to 4 } }, a map whose layer is off
+	// left out as three.js leaves it out; a map of a texture and matrix a
+	// slot holds already shares it; past four slots a map is left out with a
+	// warning.
+	_slots( material, textures ) {
+
+		const list = [], of = {};
+		for ( const [ name, , layer ] of PHYSICAL_MAPS ) {
+
+			const texture = material[ name ];
+			if ( ! texture || ( layer !== null && ! ( material[ layer ] > 0 ) ) ) continue;
+			const id = this._map( this._uv0( texture ), textures );
+			if ( id === 0 ) continue;
+			let k = list.findIndex( ( s ) => s.id === id && s.matrix.equals( texture.matrix ) );
+			if ( k < 0 ) {
+
+				if ( list.length === PHYSICAL_SLOTS ) {
+
+					this._warn( 'a MeshPhysicalMaterial with more than ' + PHYSICAL_SLOTS + ' textures in its physical maps (' + name + ')' );
+					continue;
+
+				}
+
+				list.push( { id, matrix: texture.matrix } );
+				k = list.length - 1;
+
+			}
+
+			of[ name ] = k + 1;
+
+		}
+
+		return { list, of };
+
+	}
+
+	// One batch, ae3d.batch's layout version 13, all 32-bit little-endian words.
 	_write( camera, lights, textures, meshes, sets, envs, environment, scene, draws, background, fog, back ) {
 
 		let words = HEADER_WORDS + 1 + lights.length * LIGHT_WORDS + 1;
-		for ( const t of textures ) words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + ( isCube( t.texture ) ? CUBE_WORDS : 0 ) + ( isPixels( t.texture ) ? PIXEL_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
+		for ( const t of textures ) {
+
+			const cube = isCube( t.texture ) ? ( this._bytes( t.texture ), t.texture._aeCube.pixels ? PIXEL_WORDS : CUBE_WORDS ) : 0;
+			words += 3 + ( t.texture.image.aeGainMap ? GAIN_WORDS : 0 ) + cube + ( isPixels( t.texture ) ? PIXEL_WORDS : 0 ) + ( ( this._bytes( t.texture ).length + 3 ) >> 2 );
+
+		}
 		words += 1 + this._texturesFreed.length + 1;
 		for ( const m of meshes ) {
 
@@ -1543,9 +1716,26 @@ class AeRenderer {
 
 				// A cube texture: its colours sRGB or not, then where each
 				// of its six files is.
-				u[ at ++ ] = TEXTURE_CUBE | ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 );
-				u.set( tx._aeCube.places, at );
-				at += CUBE_WORDS;
+				const pixels = tx._aeCube.pixels;
+				const mips = tx.generateMipmaps !== false && tx.minFilter !== LinearFilter && tx.minFilter !== NearestFilter;
+				if ( pixels ) {
+
+					// A cube of pixels (version 13): its faces' side, its
+					// half floats (not sRGB) or bytes, read without mipmaps
+					// or not.
+					u[ at ++ ] = TEXTURE_CUBE | TEXTURE_PIXELS | ( pixels.half ? TEXTURE_HALF : tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) |
+						( mips ? 0 : TEXTURE_LINEAR );
+					u[ at ] = pixels.side; u[ at + 1 ] = pixels.side;
+					at += PIXEL_WORDS;
+
+				} else {
+
+					u[ at ++ ] = TEXTURE_CUBE | ( tx.colorSpace === SRGBColorSpace ? TEXTURE_SRGB : 0 ) | ( mips ? 0 : TEXTURE_LINEAR );
+					u.set( tx._aeCube.places, at );
+					at += CUBE_WORDS;
+
+				}
+
 				new Uint8Array( buffer, at * 4, bytes.length ).set( bytes );
 				at += ( bytes.length + 3 ) >> 2;
 				continue;
