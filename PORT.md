@@ -382,6 +382,69 @@ Why this shape:
     0.5 and 0 match `WebGLRenderer`'s on the same llvmpipe to every pixel
     within 1/255 (README).
 
+21. MeshPhysicalMaterial's transmission: designed, not built (2026-12-10).
+    The example to hold it to is `webgl_materials_physical_transmission`
+    (a glass sphere, `transmission` 1, `thickness`, `ior`, `roughness`,
+    over the royal_esplanade Ultra HDR background the helmet page already
+    draws; `webgl_loader_gltf_transmission`'s dish needs Draco and
+    iridescence, so not it). Its words are in version 13 already
+    (`transmission`, its map's slot, `thickness`, its map's slot,
+    `attenuationDistance` (0 for three.js's Infinity), `attenuationColor`):
+    building it lifts the refusal and needs no new batch version. What
+    three.js does, and what each part takes here:
+    - **The pre-pass** (`WebGLRenderer.renderTransmissionPass`): when the
+      frame has a draw with transmission over 0, a render target of the
+      drawing buffer's size (times `transmissionResolutionScale`, 1 by
+      default; AeRenderer warns at any other), half floats, mipmapped
+      (`LinearMipmapLinearFilter`), always 4x multisampled (#26177), in the
+      linear working space, is cleared to the clear colour (white at half
+      alpha when the clear alpha is under 1), the background drawn into it,
+      then every opaque draw with tone mapping off (fog and the lights as in
+      the frame); its mipmaps made; then each double-sided transmissive
+      draw's back faces drawn into it too, and its mipmaps made again. In
+      ae3d.batch: a float canvas of the batch's size with its mip chain
+      (`gl.renderer_canvas_new_float(r, w, h, levels)`, as an environment's
+      cube is made), drawn before the frame's canvas as the shadow maps are,
+      with the frame's draw context but `toned` 0 and `encode` 0 (linear,
+      as an environment's capture is); the opaque draws are the batch's
+      draws that neither blend nor transmit, in the batch's order. No
+      `ae3d.gl` change is needed. Not the same: no multisampling (ae3d's
+      canvases have none), so the edges of what the glass shows are a
+      single sample's, not four averaged; where the glass shows only the
+      background (the example) that does not show.
+    - **The physical pixel shader** (`transmission_fragment`,
+      `getIBLVolumeRefraction`): the transmission (times its map's red) and
+      the thickness (times its map's green); the view's direction refracted
+      through the normal at 1/ior, scaled by the thickness and the model
+      matrix's columns' lengths (a uniform from the draw's world matrix),
+      its exit point projected through the lens to the target's uv; the
+      target read with `textureBicubic` (four bilinear taps a level, two
+      levels) at log2(its width) times `applyIorToRoughness(roughness, ior)`;
+      Beer's law for the attenuation colour and distance; times
+      (1 - EnvironmentBRDF) and the diffuse contribution; `totalDiffuse`
+      mixed to it by the transmission, and the alpha by
+      `transmissionAlpha`. All in the eye's space (the view's turn undone
+      where three.js uses world space); the target bound in slot 4, so a
+      transmissive draw has three slots for its maps (the batch refuses a
+      fourth texture there), and its size a uniform.
+    - **The order**: three.js draws opaque, then transmissive (front to
+      back, as opaque), then transparent. AeRenderer puts a draw with
+      transmission over 0 after the opaque ones and before the
+      transparent ones, and ae3d draws the batch in its order, as now.
+    - **Dispersion** (`USE_DISPERSION`: three refraction rays, one a
+      channel) is one more float; version 13 has no word for it, so a
+      dispersion over 0 stays warned (or takes a word in the next version).
+    - **Cost**: every opaque draw twice a frame (once into the target, once
+      onto the canvas) and the target's mip chain, on any frame with a
+      transmissive draw, as in three.js; eight texture reads a transmissive
+      pixel.
+    - **Held to**: test_batch pixels (a quad behind a glass quad of
+      thickness 0, ior 1, roughness 0: the quad's colour times (1 - F) and
+      the diffuse colour, worked out on the CPU; a thickness that moves
+      where the quad is read; Beer's law at the distance), then the page
+      against `WebGLRenderer` on the same llvmpipe at a few `thickness`,
+      `ior` and `roughness` settings.
+
 Still to come: skinning (`SkinnedMesh`: which side blends the bones is a
 decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
