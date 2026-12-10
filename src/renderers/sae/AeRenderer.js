@@ -171,6 +171,15 @@ const PIXEL_WORDS = 2; // a texture of pixels (version 10): its width and height
 const ENV_PMREM = 0;
 const ENV_CUBE = 1;
 const MAX_CUBE_SIDE = 1024;
+// A mesh of more vertices than PIECE_VERTICES (not indexed, not morphed or
+// flat-shaded) is sent in pieces of that many, each its own mesh drawn in the
+// mesh's place: a batch may be 16 MB (sae's GFX_BATCH_MAX) and 8 MB may wait
+// for the helper, and 160,000 triangles of positions, normals, uvs and colours
+// are 21 MB. No more than PIECES_BYTES of pieces go in a batch, and only once
+// the helper has drawn the last (a picture of the last batch is back); the
+// pieces not sent yet are not drawn (info.pending counts them).
+const PIECE_VERTICES = 65520;
+const PIECES_BYTES = 6 * 1024 * 1024;
 const BACKGROUND_NO_TONE = 1;
 const TONE_NEUTRAL = 1;
 const TONE_ACES = 2;
@@ -255,7 +264,7 @@ class AeRenderer {
 		this.toneMappingExposure = 1;
 		this.shadowMap = { enabled: false, type: PCFShadowMap };
 		this.handle = gfx.scene( width, height );
-		this.info = { frame: 0, meshes: 0, draws: 0, culled: 0, lights: 0, bytes: 0, sent: 0 };
+		this.info = { frame: 0, meshes: 0, draws: 0, culled: 0, lights: 0, bytes: 0, sent: 0, pending: 0 };
 		this._clear = new Color( 0x000000 );
 		this._clearAlpha = 1;
 		this._sent = new Map(); // mesh id -> the versions sent
@@ -273,6 +282,8 @@ class AeRenderer {
 		this._envsFreed = [];
 		this._warned = new Set();
 		this._loop = null;
+		this._more = false;
+		this._piecesFrame = 0; // the frame of the last batch that carried pieces
 		this._onDispose = ( event ) => this._geometryGone( event.target );
 		this._onTextureDispose = ( event ) => this._textureGone( event.target );
 		this._onEnvironmentDispose = ( event ) => this._environmentGone( event.target );
@@ -289,6 +300,7 @@ class AeRenderer {
 		this.height = height;
 		this.handle = this.gfx.scene( width, height );
 		this._sent.clear();
+		this._piecesFrame = 0;
 		this._freed.length = 0;
 		this._sets.clear();
 		this._setsFreed.length = 0;
@@ -355,7 +367,8 @@ class AeRenderer {
 		// (its projection times its view, in WebGL's clip space).
 		_frustum.setFromProjectionMatrix( screen );
 		const envs = [];
-		const w = { lights, draws, textures, meshes, sets, envs, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen, culled: 0 };
+		const w = { lights, draws, textures, meshes, sets, envs, seenDerived, seenSets, shadows, env: false, directional: 0, spots: 0, points: 0, hemispheres: 0, slots: 0, screen, culled: 0,
+			pending: 0, pieceBytes: 0, paced: this._paced() };
 		scene.traverseVisible( ( object ) => this._visit( object, w ) );
 
 		// The transparent draws after the opaque ones, in three.js's order
@@ -463,6 +476,8 @@ class AeRenderer {
 		this.info.meshes = this._sent.size;
 		this.info.draws = draws.length;
 		this.info.culled = w.culled;
+		this.info.pending = w.pending;
+		if ( w.pieceBytes > 0 ) this._piecesFrame = this.info.frame;
 		this.info.lights = lights.length;
 		this.info.bytes = batch.byteLength;
 		this.info.sent = meshes.length;
@@ -477,7 +492,32 @@ class AeRenderer {
 		this.info.environments = this._envs.size + [ ...this._envsOf.values() ].filter( ( v ) => typeof v === 'object' ).reduce( ( n, v ) => n + ( v.pmrem >= 0 ? 1 : 0 ) + ( v.cube >= 0 ? 1 : 0 ), 0 );
 		this.info.background = back.id;
 		this.info.environmentsSent = envs.length;
+		// Pieces left to send, and no frame loop to send them: the next
+		// frame sends them.
+		if ( w.pending > 0 && this._loop === null && this._more === false && typeof globalThis.requestAnimationFrame === 'function' ) {
+
+			this._more = true;
+			globalThis.requestAnimationFrame( () => {
+
+				this._more = false;
+				if ( this._loop === null && this.handle !== 0 ) this.render( scene, camera );
+
+			} );
+
+		}
+
 		return batch;
+
+	}
+
+	// Whether the helper has drawn the last batch that carried pieces of a
+	// big mesh (a picture of it or a later one is back), so that more may go:
+	// the helper's queue holds 8 MB. Without a gfx.stats (a stand-in), always.
+	_paced() {
+
+		if ( typeof this.gfx.stats !== 'function' ) return true;
+		const s = this.gfx.stats( this.handle );
+		return s.picture_frame >= this._piecesFrame;
 
 	}
 
@@ -617,7 +657,7 @@ class AeRenderer {
 
 	// One draw of a mesh, lines or points: `material` its material, or its
 	// group `group` (the g-th of its geometry's) one of a material array's.
-	_visitOne( object, material, group, g, w ) {
+	_visitOne( object, material, group, g, w, piece = undefined ) {
 
 		const lines = object.isLine === true;
 		const points = object.isPoints === true;
@@ -712,6 +752,21 @@ class AeRenderer {
 		}
 		const morphed = geometry.morphAttributes.position !== undefined && object.morphTargetInfluences !== undefined;
 		const flat = ( standard || lambert || phong ) && material.flatShading === true;
+		// A big mesh in pieces (PIECE_VERTICES), each drawn as the part of
+		// the vertices its range names.
+		if ( piece === undefined && shape === '' && ! morphed && ! flat && ! geometry.index && ! object.isInstancedMesh ) {
+
+			const from = range !== null ? range.start : 0, to = range !== null ? range.end : position.count;
+			if ( to - from > PIECE_VERTICES ) {
+
+				for ( let at = from; at < to; at += PIECE_VERTICES ) this._visitOne( object, material, group, g, w, { start: at, end: Math.min( at + PIECE_VERTICES, to ) } );
+				return;
+
+			}
+
+		}
+
+		if ( piece !== undefined ) range = piece;
 		let id;
 		// A line's or a point's mesh with no map is sent bare: positions
 		// and colours alone.
@@ -724,7 +779,7 @@ class AeRenderer {
 			// (its vertices, the group's range, the shape): every object of
 			// that geometry draws the one derived mesh, in as many
 			// materials as it has draws.
-			const key = group === null ? object : morphed ? this._groupKey( object, g ) :
+			const key = piece !== undefined ? 'p' + geometry.id + ':' + g + ( coloured ? 'c' : '' ) + ':' + piece.start : group === null ? object : morphed ? this._groupKey( object, g ) :
 				'g' + geometry.id + ':' + g + ( coloured ? 'c' : '' ) + ( flat ? 'f' : '' ) + ( bare ? 'b' : '' ) + shape;
 			id = this._derived.get( key );
 			if ( id === undefined ) {
@@ -744,8 +799,15 @@ class AeRenderer {
 		}
 
 		const sent = this._sent.get( id );
-		if ( sent === undefined || sent !== versions ) {
+		// A piece waits its turn: not drawn if never sent (else its old mesh
+		// is).
+		const wait = ( sent === undefined || sent !== versions ) && piece !== undefined &&
+			( ! w.paced || ( w.pieceBytes > 0 && w.pieceBytes + ( piece.end - piece.start ) * ( coloured ? 11 : 8 ) * 4 > PIECES_BYTES ) );
+		if ( wait ) w.pending ++;
+		if ( wait && sent === undefined ) return;
+		if ( ! wait && ( sent === undefined || sent !== versions ) ) {
 
+			if ( piece !== undefined ) w.pieceBytes += ( piece.end - piece.start ) * ( coloured ? 11 : 8 ) * 4;
 			if ( sent === undefined && id < DERIVED_IDS ) geometry.addEventListener( 'dispose', this._onDispose );
 			const gone = this._freed.indexOf( id );
 			if ( gone >= 0 ) this._freed.splice( gone, 1 ); // disposed and drawn again: sent anew
