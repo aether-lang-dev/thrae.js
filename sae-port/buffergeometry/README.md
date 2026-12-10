@@ -116,7 +116,9 @@ the 21 MB summed, then 200 frames after 20):
 | a frame after | 0.062 | 0.25-0.30 | 0.33-0.35 | 0.013 | 0.11 |
 
 The hash line (the positions, normals and colours, and the first two batches'
-bytes) is `77a8c17d` on every engine: the generator uses no `sin` or `cos`, only
+bytes) is the same on every engine (`77a8c17d` with ae3d.batch version 12's
+draws, `11cfded9` with version 13's, which AeRenderer sends since 2026-12-10;
+the tables here are version 12's): the generator uses no `sin` or `cos`, only
 `sqrt`.
 
 Hot functions (Node `--cpu-prof`, 60 makes and 20,000 frames, self time):
