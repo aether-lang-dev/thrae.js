@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  The poses page/index.ts holds ("Reference pose", "Thick", "Rough",
+  "Tinted"), drawn by three.js's own WebGLRenderer in a browser: the
+  example's scene (webgl_materials_physical_transmission): its camera where
+  the example starts it (z 120), the glass sphere in its MeshPhysicalMaterial
+  (the example's parameters, the stripes' alpha map), royal_esplanade's
+  Ultra HDR image (UltraHDRLoader) as the background and the material's
+  envMap, ACESFilmicToneMapping at 1, at ?w=&h= pixels, without
+  antialiasing (ae3d's canvas has none yet). 'pose' the example's
+  parameters, 'thick' thickness 5 and ior 2, 'rough' roughness 0.4,
+  'tinted' colour 0xff9966, transmission 0.6, opacity 0.7, specularColor
+  0x66ccff. And 'mask': the sphere in plain red on black (MeshBasicMaterial,
+  not tone mapped, no background, no alpha map), which reference/check.py
+  takes to tell the sphere's pixels.
+  Its 'gpu' line says the transmission target's samples (4, three.js's
+  Math.max( 4, capabilities.samples )) and the sample counts the context
+  offers a half-float renderbuffer (8 and 4 on llvmpipe: no single-sample
+  multisampled target to measure ae3d's one sample against, so README
+  measures what the four are worth on the picture instead).
+  Each canvas's PNG is posted to make_ref.sh's own small server, which
+  writes it and holds the page's load open (wait.png) till the last one
+  comes (the image is decoded asynchronously, so a virtual time budget
+  would not wait for it). MIT.
+-->
+<head>
+	<meta charset="utf-8">
+	<style>body { margin: 0; overflow: hidden; background: #000; } pre { display: none; }</style>
+	<script type="importmap">
+		{ "imports": { "three": "../../../build/three.module.js", "three/addons/": "../../../examples/jsm/" } }
+	</script>
+</head>
+<body>
+	<img src="/wait.png" alt="">
+	<script type="module">
+		import * as THREE from 'three';
+		import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+		import { UltraHDRLoader } from 'three/addons/loaders/UltraHDRLoader.js';
+
+		const q = new URLSearchParams( location.search );
+		const W = Number( q.get( 'w' ) || 776 ), H = Number( q.get( 'h' ) || 460 );
+
+		// The multisampled render targets three.js asks for (the transmission
+		// target alone here), said with the GPU: their samples.
+		const asked = [];
+		Object.defineProperty( THREE.RenderTarget.prototype, 'samples', {
+			configurable: true,
+			get() { return this._samples; },
+			set( v ) { this._samples = v; if ( v > 0 ) asked.push( v ); }
+		} );
+
+		const params = {
+			color: 0xffffff, transmission: 1, opacity: 1, metalness: 0, roughness: 0, ior: 1.5, thickness: 0.01,
+			specularIntensity: 1, specularColor: 0xffffff, envMapIntensity: 1
+		};
+		const POSES = {
+			pose: {},
+			thick: { thickness: 5, ior: 2 },
+			rough: { roughness: 0.4 },
+			tinted: { color: 0xff9966, transmission: 0.6, opacity: 0.7, specularColor: 0x66ccff }
+		};
+
+		function generateTexture() {
+
+			const canvas = document.createElement( 'canvas' );
+			canvas.width = 2;
+			canvas.height = 2;
+			const context = canvas.getContext( '2d' );
+			context.fillStyle = 'white';
+			context.fillRect( 0, 1, 2, 1 );
+			return canvas;
+
+		}
+
+		const say = ( id, text ) => fetch( '/result?name=' + id, { method: 'POST', body: text } );
+
+		const hdrEquirect = await new UltraHDRLoader().setPath( '../page/textures/equirectangular/' ).loadAsync( 'royal_esplanade_2k.hdr.jpg' );
+		hdrEquirect.mapping = THREE.EquirectangularReflectionMapping;
+
+		const scene = new THREE.Scene();
+		const camera = new THREE.PerspectiveCamera( 40, W / H, 1, 2000 );
+		camera.position.set( 0, 0, 120 );
+		const geometry = new THREE.SphereGeometry( 20, 64, 32 );
+		const texture = new THREE.CanvasTexture( generateTexture() );
+		texture.magFilter = THREE.NearestFilter;
+		texture.wrapT = THREE.RepeatWrapping;
+		texture.wrapS = THREE.RepeatWrapping;
+		texture.repeat.set( 1, 3.5 );
+		const material = new THREE.MeshPhysicalMaterial( {
+			color: params.color, metalness: params.metalness, roughness: params.roughness, ior: params.ior,
+			alphaMap: texture, envMap: hdrEquirect, envMapIntensity: params.envMapIntensity,
+			transmission: params.transmission, specularIntensity: params.specularIntensity,
+			specularColor: params.specularColor, opacity: params.opacity, side: THREE.DoubleSide, transparent: true
+		} );
+		const mesh = new THREE.Mesh( geometry, material );
+		scene.add( mesh );
+		const red = new THREE.MeshBasicMaterial( { color: 0xff0000, toneMapped: false } );
+
+		const draw = async ( suffix ) => {
+
+			const renderer = new THREE.WebGLRenderer( { preserveDrawingBuffer: true } );
+			renderer.setPixelRatio( 1 );
+			renderer.setSize( W, H );
+			renderer.shadowMap.enabled = true;
+			renderer.toneMapping = THREE.ACESFilmicToneMapping;
+			renderer.toneMappingExposure = 1;
+			document.body.appendChild( renderer.domElement );
+			const controls = new OrbitControls( camera, renderer.domElement );
+			controls.minDistance = 10;
+			controls.maxDistance = 150;
+			controls.update();
+
+			const shot = ( id, which, mask ) => {
+
+				// The example's material starts at thickness 0 (params.thickness
+				// reaches it only when the GUI moves it), as page/index.ts has it.
+				const p = Object.assign( {}, params, { thickness: 0 }, POSES[ which ] );
+				material.color.set( p.color );
+				material.transmission = p.transmission;
+				material.opacity = p.opacity;
+				material.metalness = p.metalness;
+				material.roughness = p.roughness;
+				material.ior = p.ior;
+				material.thickness = p.thickness;
+				material.specularIntensity = p.specularIntensity;
+				material.specularColor.set( p.specularColor );
+				material.envMapIntensity = p.envMapIntensity;
+				mesh.material = mask ? red : material;
+				scene.background = mask ? null : hdrEquirect;
+				renderer.render( scene, camera );
+				return say( id + suffix, renderer.domElement.toDataURL( 'image/png' ) );
+
+			};
+
+			for ( const which of Object.keys( POSES ) ) await shot( which, which, false );
+			if ( suffix === '' ) await shot( 'mask', 'pose', true );
+			const gl = renderer.getContext();
+			const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+			await say( 'gpu', `${suffix || '4x'}: ${dbg ? gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) : gl.getParameter( gl.RENDERER )}, ` +
+				`WEBGL_multisampled_render_to_texture ${gl.getExtension( 'WEBGL_multisampled_render_to_texture' ) ? 'yes' : 'no'}, MAX_SAMPLES ${gl.getParameter( gl.MAX_SAMPLES )}, ` +
+				`RGBA16F renderbuffer sample counts ${Array.from( gl.getInternalformatParameter( gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES ) || [] ).join( ' ' )}, ` +
+				`multisampled targets of ${asked.join( ' ' ) || 'no'} samples` );
+
+		};
+
+		await draw( '' );
+		await say( 'done', '' );
+	</script>
+</body>
+</html>
