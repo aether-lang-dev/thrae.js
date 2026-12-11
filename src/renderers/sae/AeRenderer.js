@@ -78,11 +78,15 @@
 // its clearcoat (clearcoat, clearcoatRoughness, their maps, its normal map
 // and clearcoatNormalScale), its sheen (sheenColor times sheen,
 // sheenRoughness, their maps) and its specular (ior, specularIntensity,
-// specularColor, their maps), its maps in four slots (a texture and its uv
-// matrix each, shared by the maps of one texture and matrix), and ae3d
-// draws it as meshphysical.glsl.js does; its transmission, iridescence,
-// anisotropy, dispersion, diffuseRoughness and retroreflectivity are not
-// drawn yet (warned). A cube texture of DataTextures (HDRCubeTextureLoader's:
+// specularColor, their maps) and its transmission (transmission,
+// thickness, their maps, attenuationDistance and attenuationColor), its maps
+// in four slots (a texture and its uv matrix each, shared by the maps of one
+// texture and matrix; three for a transmissive one, whose fourth unit is
+// ae3d's transmission target), and ae3d draws it as meshphysical.glsl.js
+// does, a transmissive draw through three.js's transmission pass (its
+// target of the background and the opaque draws, and a double-sided one's
+// back faces) made by ae3d; its iridescence, anisotropy, dispersion,
+// diffuseRoughness and retroreflectivity are not drawn yet (warned). A cube texture of DataTextures (HDRCubeTextureLoader's:
 // half floats, read without mipmaps) is sent as its faces' pixels. Things
 // WebGLRenderer does on the GPU are done here, on the CPU, before the mesh
 // is sent:
@@ -149,7 +153,8 @@ const DRAW_ENV = 86; // a draw's own environment (version 9): ENV_SCENE_WORDS fr
 const DRAW_ENVMAP = 97; // a Lambert's or Phong's own envMap (version 11): its mapping, combine, reflectivity, refractionRatio
 const DRAW_DISPLACE = 101; // a displacement map (version 12): its id, its uv matrix's rows, its scale and bias
 const DRAW_PHYSICAL = 110; // the physical material's words (version 13): four slots, the clearcoat's, sheen's, specular's
-const PHYSICAL_SLOTS = 4; //   (and transmission's, not drawn yet: 0); each slot a texture's id and its uv matrix's rows
+const PHYSICAL_SLOTS = 4; //   and transmission's; each slot a texture's id and its uv matrix's rows (a transmissive
+                          //   draw's fourth is ae3d's transmission target: it has three)
 const SLOT_WORDS = 7;
 // The physical maps, each read from a slot (its texture and uv matrix), at
 // its word of the draw's physical words, and the materials' property that
@@ -158,7 +163,8 @@ const SLOT_WORDS = 7;
 const PHYSICAL_MAPS = [
 	[ 'clearcoatMap', 30, 'clearcoat' ], [ 'clearcoatRoughnessMap', 31, 'clearcoat' ], [ 'clearcoatNormalMap', 32, 'clearcoat' ],
 	[ 'sheenColorMap', 39, 'sheen' ], [ 'sheenRoughnessMap', 40, 'sheen' ],
-	[ 'specularIntensityMap', 46, null ], [ 'specularColorMap', 47, null ]
+	[ 'specularIntensityMap', 46, null ], [ 'specularColorMap', 47, null ],
+	[ 'transmissionMap', 49, 'transmission' ], [ 'thicknessMap', 51, 'transmission' ]
 ];
 const ENVMAP_REFLECTION = 1;
 const ENVMAP_REFRACTION = 2;
@@ -263,6 +269,7 @@ class AeRenderer {
 		this.toneMapping = NoToneMapping;
 		this.toneMappingExposure = 1;
 		this.shadowMap = { enabled: false, type: PCFShadowMap };
+		this.transmissionResolutionScale = 1;
 		this.handle = gfx.scene( width, height );
 		this.info = { frame: 0, meshes: 0, draws: 0, culled: 0, lights: 0, bytes: 0, sent: 0, pending: 0 };
 		this._clear = new Color( 0x000000 );
@@ -371,17 +378,23 @@ class AeRenderer {
 			pending: 0, pieceBytes: 0, paced: this._paced() };
 		scene.traverseVisible( ( object ) => this._visit( object, w ) );
 
-		// The transparent draws after the opaque ones, in three.js's order
-		// for them (WebGLRenderLists' reversePainterSortStable): the opaque
-		// ones stay in the scene's order.
-		if ( draws.some( ( d ) => d.transparent ) ) {
+		// three.js's WebGLRenderList: the opaque draws, then the transmissive
+		// ones (a MeshPhysicalMaterial's transmission over 0, transparent or
+		// not), then the transparent ones, in three.js's order for them
+		// (reversePainterSortStable); the opaque and transmissive ones stay
+		// in the scene's order. ae3d draws the transmissive ones through its
+		// transmission target (the background and the opaque draws).
+		if ( draws.some( ( d ) => d.transparent || d.trans ) ) {
 
-			const clear = draws.filter( ( d ) => d.transparent ).sort( farthestFirst );
-			const opaque = draws.filter( ( d ) => ! d.transparent );
+			const clear = draws.filter( ( d ) => d.transparent && ! d.trans ).sort( farthestFirst );
+			const trans = draws.filter( ( d ) => d.trans );
+			const opaque = draws.filter( ( d ) => ! d.transparent && ! d.trans );
 			draws.length = 0;
-			draws.push( ...opaque, ...clear );
+			draws.push( ...opaque, ...trans, ...clear );
 
 		}
+
+		if ( draws.some( ( d ) => d.trans ) && this.transmissionResolutionScale !== 1 ) this._warn( 'a transmissionResolutionScale other than 1 (drawn at 1)' );
 
 		// An instance set whose object is not drawn now goes.
 		for ( const [ object, entry ] of this._sets ) {
@@ -741,7 +754,12 @@ class AeRenderer {
 		// The physical maps (version 13), each in a slot: a texture and its
 		// uv matrix, shared by the maps of one texture and one matrix (a
 		// glTF's clearcoat and clearcoatRoughness textures, its sheen's).
-		const slots = kind === MATERIAL_PHYSICAL ? this._slots( material, w.textures ) : null;
+		// A transmission (its words since step 21: ae3d's transmission pass);
+		// not in an environment's scene (three.js's would draw its own
+		// pass in each cube face's render).
+		const trans = kind === MATERIAL_PHYSICAL && material.transmission > 0 && ! w.env;
+		if ( kind === MATERIAL_PHYSICAL && material.transmission > 0 && w.env ) this._warn( "a transmission in an environment's scene" );
+		const slots = kind === MATERIAL_PHYSICAL ? this._slots( material, w.textures, trans ) : null;
 		if ( kind === MATERIAL_NORMAL && material.displacementMap ) this._warn( "MeshNormalMaterial's displacementMap" );
 
 		if ( ( map !== 0 || alphaMap !== 0 || displace !== 0 || more.some( ( m ) => m !== 0 ) || ( slots !== null && slots.list.length > 0 ) ) && coloured ) {
@@ -845,7 +863,7 @@ class AeRenderer {
 
 		}
 
-		const draw = { id, object, material, kind, coloured, map, alphaMap, more, displace, slots, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true };
+		const draw = { id, object, material, kind, coloured, map, alphaMap, more, displace, slots, own, lines: shape !== '' && shape !== 'points', points, set, transparent: material.transparent === true, trans };
 		if ( material.depthWrite === false || material.depthTest === false ) this._warn( 'depthWrite or depthTest false (depth is tested and written)' );
 		if ( draw.transparent && ! w.env ) {
 
@@ -1224,9 +1242,9 @@ class AeRenderer {
 		if ( kind === MATERIAL_PHYSICAL ) {
 
 			// What ae3d.batch has no words for yet: three.js's other physical
-			// layers (each on when its property is over 0), a transmission's
-			// own pass (version 13 has its words, not drawn yet).
-			for ( const layer of [ 'transmission', 'iridescence', 'anisotropy', 'dispersion', 'diffuseRoughness', 'retroreflectivity' ] ) {
+			// layers (each on when its property is over 0); a transmission's
+			// dispersion (three refraction rays) among them.
+			for ( const layer of [ 'iridescence', 'anisotropy', 'dispersion', 'diffuseRoughness', 'retroreflectivity' ] ) {
 
 				if ( material[ layer ] > 0 ) this._warn( "MeshPhysicalMaterial's " + layer );
 
@@ -1610,7 +1628,7 @@ class AeRenderer {
 		f[ at + DRAW_DISPLACE + 7 ] = dm !== 0 ? material.displacementScale : 1;
 		f[ at + DRAW_DISPLACE + 8 ] = dm !== 0 ? material.displacementBias : 0;
 
-		if ( d.kind === MATERIAL_PHYSICAL ) this._physical( u, f, at + DRAW_PHYSICAL, material, d.slots );
+		if ( d.kind === MATERIAL_PHYSICAL ) this._physical( u, f, at + DRAW_PHYSICAL, material, d.slots, d.trans );
 
 	}
 
@@ -1621,10 +1639,12 @@ class AeRenderer {
 	// map's, roughness map's and normal map's slots, clearcoatNormalScale,
 	// negated for a BackSide material), the sheen (sheenColor times sheen,
 	// sheenRoughness, its colour map's and roughness map's slots), the
-	// specular (ior, specularIntensity, specularColor, their maps' slots);
-	// a layer that is off (its property 0) all 0, as three.js's program
-	// leaves it out; the transmission's 0 (not drawn yet).
-	_physical( u, f, at, material, slots ) {
+	// specular (ior, specularIntensity, specularColor, their maps' slots),
+	// the transmission (transmission, its map's slot, thickness, its map's
+	// slot, attenuationDistance, 0 for its Infinity, attenuationColor:
+	// refreshUniformsPhysical's, when `trans`); a layer that is off (its
+	// property 0) all 0, as three.js's program leaves it out.
+	_physical( u, f, at, material, slots, trans ) {
 
 		for ( let k = 0; k < slots.list.length; k ++ ) {
 
@@ -1653,29 +1673,41 @@ class AeRenderer {
 
 		f[ at + 41 ] = material.ior; f[ at + 42 ] = material.specularIntensity;
 		f[ at + 43 ] = material.specularColor.r; f[ at + 44 ] = material.specularColor.g; f[ at + 45 ] = material.specularColor.b;
+		if ( trans ) {
+
+			f[ at + 48 ] = Math.min( material.transmission, 1 ); f[ at + 50 ] = Math.max( material.thickness, 0 );
+			f[ at + 52 ] = Number.isFinite( material.attenuationDistance ) ? Math.max( material.attenuationDistance, 0 ) : 0;
+			f[ at + 53 ] = material.attenuationColor.r; f[ at + 54 ] = material.attenuationColor.g; f[ at + 55 ] = material.attenuationColor.b;
+
+		} else {
+
+			u[ at + 49 ] = 0; u[ at + 51 ] = 0;
+
+		}
 
 	}
 
 	// A MeshPhysicalMaterial's maps in slots (version 13): { list: [{ id,
 	// matrix }], of: { mapName: its slot, 1 to 4 } }, a map whose layer is off
 	// left out as three.js leaves it out; a map of a texture and matrix a
-	// slot holds already shares it; past four slots a map is left out with a
-	// warning.
-	_slots( material, textures ) {
+	// slot holds already shares it; past four slots (three for a
+	// transmissive draw, `trans`) a map is left out with a warning.
+	_slots( material, textures, trans ) {
 
+		const most = trans ? PHYSICAL_SLOTS - 1 : PHYSICAL_SLOTS;
 		const list = [], of = {};
 		for ( const [ name, , layer ] of PHYSICAL_MAPS ) {
 
 			const texture = material[ name ];
-			if ( ! texture || ( layer !== null && ! ( material[ layer ] > 0 ) ) ) continue;
+			if ( ! texture || ( layer !== null && ! ( material[ layer ] > 0 ) ) || ( layer === 'transmission' && ! trans ) ) continue;
 			const id = this._map( this._uv0( texture ), textures );
 			if ( id === 0 ) continue;
 			let k = list.findIndex( ( s ) => s.id === id && s.matrix.equals( texture.matrix ) );
 			if ( k < 0 ) {
 
-				if ( list.length === PHYSICAL_SLOTS ) {
+				if ( list.length === most ) {
 
-					this._warn( 'a MeshPhysicalMaterial with more than ' + PHYSICAL_SLOTS + ' textures in its physical maps (' + name + ')' );
+					this._warn( 'a MeshPhysicalMaterial with more than ' + most + ' textures in its physical maps (' + name + ')' );
 					continue;
 
 				}

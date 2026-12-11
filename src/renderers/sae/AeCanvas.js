@@ -7,7 +7,8 @@
 //                                   transparent black and the context's
 //                                   state, as a canvas does
 //   ctx.fillStyle, ctx.fillRect     a colour ('#rgb', '#rrggbb', '#rrggbbaa',
-//                                   'rgb(r, g, b)'), a rectangle of whole
+//                                   'rgb(r, g, b)', 'white', 'black', 'red',
+//                                   'green', 'blue'), a rectangle of whole
 //                                   pixels under the transform
 //   ctx.getImageData, putImageData  the bitmap's bytes, unpremultiplied
 //   ctx.scale, translate, setTransform, resetTransform
@@ -116,9 +117,14 @@ function byte( v ) {
 }
 
 // '#rgb', '#rrggbb', '#rrggbbaa' or 'rgb(r, g, b)' / 'rgba(r, g, b, a)': [r, g, b, a] bytes.
+// The few CSS colour names the examples fill with (webgl_materials_physical_transmission's
+// generateTexture: 'white').
+const NAMED = { white: '#ffffff', black: '#000000', red: '#ff0000', green: '#008000', blue: '#0000ff' };
+
 function parseColour( s ) {
 
 	s = String( s ).trim().toLowerCase();
+	if ( NAMED[ s ] !== undefined ) s = NAMED[ s ];
 	let m = /^#([0-9a-f]{3})$/.exec( s );
 	if ( m ) return [ 0, 1, 2 ].map( ( k ) => parseInt( m[ 1 ][ k ] + m[ 1 ][ k ], 16 ) ).concat( 255 );
 	m = /^#([0-9a-f]{6}|[0-9a-f]{8})$/.exec( s );
