@@ -31,7 +31,7 @@ sphere through that, as three.js's `WebGLRenderer` and
 *The same pose, the view's exact pixels: left from sae on cachyos; right three.js's own WebGLRenderer in a headless Chromium on the same llvmpipe (`reference/make_ref.sh`).*
 
 What it took (ae3d.batch version 13's transmission words, drawn since
-aether-lang-dev/ae3d#1433; PORT.md step 21):
+aether-lang-dev/ae3d#1433, merged 2026-12-11, ae3d main d8c3ef5c; PORT.md step 21):
 
 - **The transmission target.** When a batch has a transmissive draw (the
   physical material, `transmission` over 0), ae3d draws

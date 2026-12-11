@@ -387,7 +387,7 @@ Why this shape:
     glass sphere (`transmission` 1, ior 1.5, `DoubleSide`, `transparent`,
     an alpha map of stripes) over royal_esplanade's Ultra HDR image, its
     background and its own envMap. Version 13's transmission words, drawn
-    since aether-lang-dev/ae3d#1433 with no new batch version: ae3d draws
+    since aether-lang-dev/ae3d#1433 (merged, ae3d main d8c3ef5c) with no new batch version: ae3d draws
     `renderTransmissionPass`'s target (a float canvas of the batch's size
     and its mip chain: the background and the opaque draws, linear, its
     levels made) before the frame, and the physical pixel shader reads it
