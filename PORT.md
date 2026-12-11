@@ -382,68 +382,62 @@ Why this shape:
     0.5 and 0 match `WebGLRenderer`'s on the same llvmpipe to every pixel
     within 1/255 (README).
 
-21. MeshPhysicalMaterial's transmission: designed, not built (2026-12-10).
-    The example to hold it to is `webgl_materials_physical_transmission`
-    (a glass sphere, `transmission` 1, `thickness`, `ior`, `roughness`,
-    over the royal_esplanade Ultra HDR background the helmet page already
-    draws; `webgl_loader_gltf_transmission`'s dish needs Draco and
-    iridescence, so not it). Its words are in version 13 already
-    (`transmission`, its map's slot, `thickness`, its map's slot,
-    `attenuationDistance` (0 for three.js's Infinity), `attenuationColor`):
-    building it lifts the refusal and needs no new batch version. What
-    three.js does, and what each part takes here:
-    - **The pre-pass** (`WebGLRenderer.renderTransmissionPass`): when the
-      frame has a draw with transmission over 0, a render target of the
-      drawing buffer's size (times `transmissionResolutionScale`, 1 by
-      default; AeRenderer warns at any other), half floats, mipmapped
-      (`LinearMipmapLinearFilter`), always 4x multisampled (#26177), in the
-      linear working space, is cleared to the clear colour (white at half
-      alpha when the clear alpha is under 1), the background drawn into it,
-      then every opaque draw with tone mapping off (fog and the lights as in
-      the frame); its mipmaps made; then each double-sided transmissive
-      draw's back faces drawn into it too, and its mipmaps made again. In
-      ae3d.batch: a float canvas of the batch's size with its mip chain
-      (`gl.renderer_canvas_new_float(r, w, h, levels)`, as an environment's
-      cube is made), drawn before the frame's canvas as the shadow maps are,
-      with the frame's draw context but `toned` 0 and `encode` 0 (linear,
-      as an environment's capture is); the opaque draws are the batch's
-      draws that neither blend nor transmit, in the batch's order. No
-      `ae3d.gl` change is needed. Not the same: no multisampling (ae3d's
-      canvases have none), so the edges of what the glass shows are a
-      single sample's, not four averaged; where the glass shows only the
-      background (the example) that does not show.
-    - **The physical pixel shader** (`transmission_fragment`,
-      `getIBLVolumeRefraction`): the transmission (times its map's red) and
-      the thickness (times its map's green); the view's direction refracted
-      through the normal at 1/ior, scaled by the thickness and the model
-      matrix's columns' lengths (a uniform from the draw's world matrix),
-      its exit point projected through the lens to the target's uv; the
-      target read with `textureBicubic` (four bilinear taps a level, two
-      levels) at log2(its width) times `applyIorToRoughness(roughness, ior)`;
-      Beer's law for the attenuation colour and distance; times
-      (1 - EnvironmentBRDF) and the diffuse contribution; `totalDiffuse`
-      mixed to it by the transmission, and the alpha by
-      `transmissionAlpha`. All in the eye's space (the view's turn undone
-      where three.js uses world space); the target bound in slot 4, so a
-      transmissive draw has three slots for its maps (the batch refuses a
-      fourth texture there), and its size a uniform.
-    - **The order**: three.js draws opaque, then transmissive (front to
-      back, as opaque), then transparent. AeRenderer puts a draw with
-      transmission over 0 after the opaque ones and before the
-      transparent ones, and ae3d draws the batch in its order, as now.
-    - **Dispersion** (`USE_DISPERSION`: three refraction rays, one a
-      channel) is one more float; version 13 has no word for it, so a
-      dispersion over 0 stays warned (or takes a word in the next version).
-    - **Cost**: every opaque draw twice a frame (once into the target, once
-      onto the canvas) and the target's mip chain, on any frame with a
-      transmissive draw, as in three.js; eight texture reads a transmissive
-      pixel.
-    - **Held to**: test_batch pixels (a quad behind a glass quad of
-      thickness 0, ior 1, roughness 0: the quad's colour times (1 - F) and
-      the diffuse colour, worked out on the CPU; a thickness that moves
-      where the quad is read; Beer's law at the distance), then the page
-      against `WebGLRenderer` on the same llvmpipe at a few `thickness`,
-      `ior` and `roughness` settings.
+21. MeshPhysicalMaterial's transmission (2026-12-11,
+    `sae-port/transmission/`): `webgl_materials_physical_transmission`, a
+    glass sphere (`transmission` 1, ior 1.5, `DoubleSide`, `transparent`,
+    an alpha map of stripes) over royal_esplanade's Ultra HDR image, its
+    background and its own envMap. Version 13's transmission words, drawn
+    since aether-lang-dev/ae3d#1433 with no new batch version: ae3d draws
+    `renderTransmissionPass`'s target (a float canvas of the batch's size
+    and its mip chain: the background and the opaque draws, linear, its
+    levels made) before the frame, and the physical pixel shader reads it
+    as `getIBLVolumeRefraction` does (the refraction at 1 / ior, the
+    thickness times the world matrix's scale, `textureBicubic` at log2 of
+    its width times `applyIorToRoughness`, Beer's law, one less
+    `EnvironmentBRDF`; the total diffuse mixed to it, the alpha by
+    `transmissionAlpha`), the target in the fourth slot's unit (a
+    transmissive draw's maps have three). AeRenderer sends the words and
+    puts transmissive draws between the opaque and the transparent ones;
+    sae's `gfx.submit` takes them. Four poses (the example's, thickness 5
+    with ior 2, roughness 0.4, a tinted half-transmissive glass) match
+    `WebGLRenderer`'s on the same llvmpipe to 98.6% of every pixel within
+    1/255 and 100.00% within 6/255 on both lanes, the sphere 98.8% to 99.6%
+    within 1/255 (README). Where the build parts from the design:
+    - **A second target for the back faces.** The design drew a
+      double-sided transmissive draw's back faces into the one target, as
+      three.js does. three.js can because its target is multisampled: it
+      draws into the samples while it reads the resolve. ae3d's canvases
+      have no multisampling, so that is a feedback loop: the back faces go
+      into a second canvas, which holds the background and the opaque draws
+      again and reads the first (every opaque draw three times a frame
+      where a transmissive draw is double sided, not twice).
+    - **Their blending, in their pixel shader.** A canvas's blending keeps
+      the source's alpha (`gl/module.ae`'s `glBlendFuncSeparate(SRC_ALPHA,
+      ONE_MINUS_SRC_ALPHA, ONE, ZERO)`, as Vulkan's canvas writes it), where
+      three.js's keeps the target's: the stripes' clear halves made holes
+      in the target's alpha, which the glass in front read as light let
+      through (a band of the front's stripes gone). The back faces in the
+      second target are drawn unblended and blend themselves over the
+      first target's texel (`tback`), as three.js's blending leaves both
+      colour and alpha. Several double-sided transmissive draws whose back
+      faces overlap each blend over the first target, not over one another.
+    - **The order**: transmissive draws keep the scene's order (as
+      AeRenderer's opaque ones do), not three.js's front-to-back sort.
+    - **sae** had refused the words itself (its own copy of the batch's
+      checks): it takes them now.
+    - **The multisampling's cost** could not be measured by asking three.js
+      for a one-sample target (ANGLE on llvmpipe gives a half-float
+      renderbuffer 4 or 8 samples, never 1), so it is measured on the
+      pictures: the target's only edge is the sphere's outline, and at most
+      70 of its 35,780 pixels there differ from three.js's by more than
+      1/255 (README).
+    Not the same as three.js besides: floats where its target has half
+    floats; an opaque draw's alpha under 1 (an alpha map or opacity on a
+    material that is not transparent) is written into the target as it is
+    where three.js's OPAQUE writes 1; an orthographic camera is refracted
+    as a perspective one; `dispersion` (one more float) has no word yet.
+    The GPU's cost on cachyos's llvmpipe at 776 by 460: 76 to 79 ms a frame
+    drawn and read back with the two targets, 36 to 37 ms at transmission 0.
 
 22. A big mesh, and a normal map on the back side (2026-12-10,
     `sae-port/buffergeometry/`, `sae-port/normalside/`):
@@ -475,8 +469,10 @@ decision, and ae3d's motion code is Nic's); MeshBasicMaterial's envMap
 (per vertex, `vReflect`) and an equirectangular envMap on a Lambert or
 Phong; a geometry's own tangents (`USE_TANGENT`) and a
 second uv channel (an `aoMap` or `lightMap` on `uv1`); light maps, bump
-maps; `MeshPhysicalMaterial`'s transmission (step 21, its words in
-version 13), iridescence, anisotropy, dispersion and diffuse roughness, and
+maps; `MeshPhysicalMaterial`'s iridescence, anisotropy, dispersion (a
+transmission's three rays: one more float, a word in a later version) and
+diffuse roughness, an opaque draw's alpha written as 1 into the
+transmission target (three.js's OPAQUE: a uniform in each pixel shader), and
 a spot light's projected map on a physical draw; the glTF compression
 decoders (Draco, meshopt, KTX2); a general answer for `ShaderMaterial` (the
 sky's mark is one shader's copy); a mesh's colours with an alpha (step 22);
@@ -493,7 +489,7 @@ since the first pages; `ae-x64` (Ubuntu 22.04, Mesa 23.2.1, LLVM 15) has its own
 set since 2026-12-10, made by a Chrome for Testing that draws on the host's
 Mesa (`RASTER=llvmpipe-mesa23`, files `*-llvmpipe-mesa23*.png`, spec switch
 `SAE_<PAGE>_RASTER=llvmpipe-mesa23`): geometries, displacement, helmet,
-cubemap, text, interactive, terrain, drawrange, marchingcubes, clearcoat and
-sheen, each every pixel within 6/255 on both lanes (geometries,
-displacement and sheen within 1/255).
+cubemap, text, interactive, terrain, drawrange, marchingcubes, clearcoat,
+sheen and (2026-12-11) transmission, each every pixel within 6/255 on both
+lanes (geometries, displacement and sheen within 1/255).
 Recipe and proof of the renderer: `sae-port/REFERENCES.md`.

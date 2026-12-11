@@ -17,7 +17,7 @@ printed against the others.
 The switch names, one per page: `SAE_GEOMS_RASTER`, `SAE_DISPLACEMENT_RASTER`,
 `SAE_HELMET_RASTER`, `SAE_CUBEMAP_RASTER`, `SAE_TEXT_RASTER`,
 `SAE_INTERACTIVE_RASTER`, `SAE_TERRAIN_RASTER`, `SAE_DRAWRANGE_RASTER`,
-`SAE_MCUBES_RASTER` (marchingcubes), `SAE_CLEARCOAT_RASTER`, `SAE_SHEEN_RASTER`. With a switch unset, or on any lane whose
+`SAE_MCUBES_RASTER` (marchingcubes), `SAE_CLEARCOAT_RASTER`, `SAE_SHEEN_RASTER`, `SAE_TRANSMISSION_RASTER`. With a switch unset, or on any lane whose
 Mesa is not the one a reference was drawn on, the llvmpipe numbers are
 printed and not held (the lane's Mesa is not the reference's). A page with no
 llvmpipe pictures (cube, crate, horse, spotlight, hemisphere, pointlight,
@@ -66,7 +66,7 @@ reading `WEBGL_debug_renderer_info` says `ANGLE (Mesa, llvmpipe (LLVM 15.0.7
 string it drew on (`drawn: ... ANGLE (Mesa, llvmpipe ...)`): look at it.
 
 The sizes (`W H`) are the ones each spec prints (`... at WxH`): geometries,
-displacement, cubemap, text, interactive, terrain, clearcoat, sheen 776 460; helmet 776 410;
+displacement, cubemap, text, interactive, terrain, clearcoat, sheen, transmission 776 460; helmet 776 410;
 drawrange, marchingcubes 776 350; text takes the words as a third argument
 (`three.js`, `sae`).
 
